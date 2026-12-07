@@ -87,6 +87,13 @@ body {
     border-bottom-color: rgb(var(--accent-500));
 }
 
+/* Checkboxes and radio buttons. Tailwind's `text-blue-*` classes only color
+   them with the forms plugin, which the CDN build doesn't load. */
+input[type="checkbox"],
+input[type="radio"] {
+    accent-color: rgb(var(--accent-600));
+}
+
 /* Modal */
 .modal {
     position: fixed;
