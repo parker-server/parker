@@ -63,6 +63,16 @@ def test_home_rail_icons_keep_their_own_color_whatever_the_accent(page, browser_
     assert heading.locator("svg").evaluate("el => getComputedStyle(el).color") == "rgb(147, 197, 253)"
 
 
+@pytest.mark.browser
+def test_checkboxes_follow_the_accent(page, browser_server):
+    page.goto(f"{browser_server['base_url']}/user/settings", wait_until="networkidle")
+    checkbox = "input[type='checkbox']"
+
+    assert _color(page, checkbox, "accentColor") == "rgb(37, 99, 235)"
+    page.evaluate("document.documentElement.dataset.accent = 'red'")
+    assert _color(page, checkbox, "accentColor") == "rgb(220, 38, 38)"
+
+
 def _html_theme(page) -> list[str]:
     return page.evaluate("[document.documentElement.dataset.theme, document.documentElement.dataset.accent]")
 
