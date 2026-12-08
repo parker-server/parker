@@ -60,7 +60,7 @@
                                 ></div>
                             </td>
                             <td class="px-6 py-4 text-sm text-gray-400">
-                                <div x-show="lib.is_scanning" class="flex items-center text-blue-400 text-xs font-bold animate-pulse">
+                                <div x-show="lib.is_scanning" class="flex items-center text-blue-fixed-400 text-xs font-bold animate-pulse">
                                     <span class="mr-2">↻</span> Working...
                                 </div>
                                 <div x-show="!lib.is_scanning" x-text="formatDate(lib.last_scanned)"></div>
@@ -151,9 +151,9 @@
                             Browse
                         </button>
                     </div>
-                    <div class="mt-3 rounded border border-blue-500/30 bg-blue-950/30 px-3 py-2 text-xs text-blue-100">
-                        <p class="font-semibold text-blue-200">Additional roots can be managed after creation with the Roots link.</p>
-                        <p class="mt-1 text-blue-100/80">This initial path becomes the library's first active root.</p>
+                    <div class="mt-3 rounded border border-blue-fixed-500/30 bg-blue-fixed-950/30 px-3 py-2 text-xs text-blue-fixed-100">
+                        <p class="font-semibold text-blue-fixed-200">Additional roots can be managed after creation with the Roots link.</p>
+                        <p class="mt-1 text-blue-fixed-100/80">This initial path becomes the library's first active root.</p>
                     </div>
 
                     <template x-if="!isEditing && pathBrowser.open && pathBrowser.target === 'form'">
@@ -470,7 +470,7 @@
                         </div>
                         <div>
                             <p class="text-[10px] uppercase tracking-wide text-gray-500">New</p>
-                            <p class="text-2xl font-bold text-blue-300" x-text="relocation.preview?.new_count ?? 0"></p>
+                            <p class="text-2xl font-bold text-blue-fixed-300" x-text="relocation.preview?.new_count ?? 0"></p>
                         </div>
                     </div>
 
@@ -511,7 +511,7 @@
                         </div>
                         <div>
                             <div class="mb-2">
-                                <h3 class="font-semibold text-blue-200">New Files</h3>
+                                <h3 class="font-semibold text-blue-fixed-200">New Files</h3>
                                 <p class="text-xs text-gray-500" x-text="relocationSampleSummary('new')"></p>
                             </div>
                             <template x-if="relocation.preview?.new_samples?.length">

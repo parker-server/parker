@@ -122,24 +122,24 @@ def test_accent_text_is_as_readable_as_default_on_every_theme(theme, accent):
 
 def test_resolve_appearance_prefers_the_users_pick():
     resolved = resolve_appearance(
-        {"theme": "noir", "accent": "red"},
+        {"theme": "noir", "accent": "cyan"},
         user_themes_enabled=True,
         default_theme="midnight",
         default_accent="violet",
     )
 
-    assert resolved == {"theme": "noir", "accent": "red"}
+    assert resolved == {"theme": "noir", "accent": "cyan"}
 
 
 def test_resolve_appearance_falls_back_to_server_defaults():
     partial = resolve_appearance(
-        {"accent": "red"}, user_themes_enabled=True, default_theme="midnight", default_accent="violet"
+        {"accent": "cyan"}, user_themes_enabled=True, default_theme="midnight", default_accent="violet"
     )
     turned_off = resolve_appearance(
-        {"theme": "noir", "accent": "red"}, user_themes_enabled=False, default_theme="midnight", default_accent="violet"
+        {"theme": "noir", "accent": "cyan"}, user_themes_enabled=False, default_theme="midnight", default_accent="violet"
     )
 
-    assert partial == {"theme": "midnight", "accent": "red"}
+    assert partial == {"theme": "midnight", "accent": "cyan"}
     assert turned_off == {"theme": "midnight", "accent": "violet"}
 
 

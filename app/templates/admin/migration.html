@@ -61,24 +61,24 @@
             </div>
         </div>
 
-        <div x-show="preview" class="rounded-lg border border-blue-800 bg-blue-950/30 p-4 text-sm" style="display: none;">
+        <div x-show="preview" class="rounded-lg border border-blue-fixed-800 bg-blue-fixed-950/30 p-4 text-sm" style="display: none;">
             <div class="flex flex-wrap items-baseline justify-between gap-2">
-                <h3 class="font-bold text-blue-100">Import Preview</h3>
-                <p class="text-xs text-blue-200/70">
+                <h3 class="font-bold text-blue-fixed-100">Import Preview</h3>
+                <p class="text-xs text-blue-fixed-200/70">
                     Valid until <span x-text="window.parker.formatLocalDateTime(preview?.expires_at)"></span>
                 </p>
             </div>
             <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
-                <p class="font-medium text-blue-100" x-text="selectionSummary()"></p>
+                <p class="font-medium text-blue-fixed-100" x-text="selectionSummary()"></p>
                 <div class="flex gap-3 text-xs">
                     <button type="button" @click="selectAllUsers()" class="text-blue-300 hover:text-blue-100">Select all</button>
                     <button type="button" @click="selectedUserIds = []" class="text-blue-300 hover:text-blue-100">Select none</button>
                 </div>
             </div>
-            <ul x-show="preview?.users?.length" class="mt-2 max-h-72 overflow-y-auto divide-y divide-blue-900/60 rounded border border-blue-900/60">
+            <ul x-show="preview?.users?.length" class="mt-2 max-h-72 overflow-y-auto divide-y divide-blue-fixed-900/60 rounded border border-blue-fixed-900/60">
                 <template x-for="user in preview?.users || []" :key="user.kavita_user_id">
                     <li>
-                        <label class="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-blue-900/20">
+                        <label class="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-blue-fixed-900/20">
                             <input
                                 type="checkbox"
                                 :value="String(user.kavita_user_id)"
@@ -86,21 +86,21 @@
                                 :aria-label="`Import ${user.username}`"
                                 class="rounded bg-gray-700 border-gray-600 text-blue-600 focus:ring-blue-500"
                             >
-                            <span class="min-w-0 flex-1 truncate text-blue-100" x-text="user.username"></span>
+                            <span class="min-w-0 flex-1 truncate text-blue-fixed-100" x-text="user.username"></span>
                             <span x-show="user.is_admin" class="rounded bg-purple-900/60 px-2 py-0.5 text-xs text-purple-200">Admin</span>
                             <span
                                 class="rounded px-2 py-0.5 text-xs"
                                 :class="user.is_new ? 'bg-green-900/60 text-green-200' : 'bg-gray-700 text-gray-200'"
                                 x-text="user.is_new ? 'New' : 'Existing'"
                             ></span>
-                            <span class="w-28 text-right text-xs text-blue-200/70" x-text="`${user.importable_progress} progress record${user.importable_progress === 1 ? '' : 's'}`"></span>
+                            <span class="w-28 text-right text-xs text-blue-fixed-200/70" x-text="`${user.importable_progress} progress record${user.importable_progress === 1 ? '' : 's'}`"></span>
                         </label>
                     </li>
                 </template>
             </ul>
-            <p x-show="!preview?.users?.length" class="mt-2 text-blue-100/80">No Kavita users were found.</p>
-            <p class="mt-3 border-t border-blue-800/70 pt-3 text-blue-100/80" x-text="`Across all Kavita users, ${preview?.progress?.importable_records ?? 0} of ${preview?.progress?.source_records ?? 0} source progress records can be imported; ${preview?.progress?.skipped_records ?? 0} cannot be matched.`"></p>
-            <p class="mt-1 text-xs text-blue-200/70">The migration will recheck Parker's current data before it commits changes.</p>
+            <p x-show="!preview?.users?.length" class="mt-2 text-blue-fixed-100/80">No Kavita users were found.</p>
+            <p class="mt-3 border-t border-blue-fixed-800/70 pt-3 text-blue-fixed-100/80" x-text="`Across all Kavita users, ${preview?.progress?.importable_records ?? 0} of ${preview?.progress?.source_records ?? 0} source progress records can be imported; ${preview?.progress?.skipped_records ?? 0} cannot be matched.`"></p>
+            <p class="mt-1 text-xs text-blue-fixed-200/70">The migration will recheck Parker's current data before it commits changes.</p>
         </div>
 
         <div class="grid gap-3 sm:grid-cols-2">

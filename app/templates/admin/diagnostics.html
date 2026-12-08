@@ -10,18 +10,18 @@
         description="Inspect the active storage and startup state Parker is using right now."
     ) }}
 
-    <div class="rounded-2xl border border-blue-500/30 bg-blue-950/20 p-5 shadow-xl">
+    <div class="rounded-2xl border border-blue-fixed-500/30 bg-blue-fixed-950/20 p-5 shadow-xl">
         <div class="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
             <div class="space-y-1">
-                <h2 class="text-sm font-bold uppercase tracking-[0.2em] text-blue-200">Privacy Mode</h2>
-                <p class="text-sm text-blue-100/75">
+                <h2 class="text-sm font-bold uppercase tracking-[0.2em] text-blue-fixed-200">Privacy Mode</h2>
+                <p class="text-sm text-blue-fixed-100/75">
                     Full local paths are hidden by default for safer screenshots and shared support snapshots.
                 </p>
             </div>
             <button
                 type="button"
                 @click="showFullPaths = !showFullPaths"
-                class="inline-flex shrink-0 items-center justify-center rounded-lg border border-blue-300/40 bg-blue-500/15 px-4 py-2 text-sm font-bold text-blue-50 transition-colors hover:border-blue-200/70 hover:bg-blue-500/25"
+                class="inline-flex shrink-0 items-center justify-center rounded-lg border border-blue-fixed-300/40 bg-blue-fixed-500/15 px-4 py-2 text-sm font-bold text-blue-fixed-50 transition-colors hover:border-blue-fixed-200/70 hover:bg-blue-fixed-500/25"
                 x-text="showFullPaths ? 'Hide Full Paths' : 'Reveal Full Paths'"
             ></button>
         </div>
@@ -57,7 +57,7 @@
             <span class="inline-flex rounded-full border px-3 py-1 text-sm font-bold
                 {% if diagnostics.status == 'healthy' %}border-emerald-500/40 bg-emerald-500/10 text-emerald-200
                 {% elif diagnostics.status == 'storage_mismatch_suspected' %}border-amber-500/40 bg-amber-500/10 text-amber-200
-                {% else %}border-blue-500/40 bg-blue-500/10 text-blue-200{% endif %}">
+                {% else %}border-blue-fixed-500/40 bg-blue-fixed-500/10 text-blue-fixed-200{% endif %}">
                 {{ diagnostics.status_title }}
             </span>
         </div>
@@ -172,7 +172,7 @@
                     <span class="inline-flex rounded-full border px-2 py-0.5 text-xs font-bold
                         {% if job.status == 'completed' %}border-emerald-500/30 bg-emerald-500/10 text-emerald-200
                         {% elif job.status == 'failed' %}border-rose-500/30 bg-rose-500/10 text-rose-200
-                        {% elif job.status == 'running' %}border-blue-500/30 bg-blue-500/10 text-blue-200
+                        {% elif job.status == 'running' %}border-blue-fixed-500/30 bg-blue-fixed-500/10 text-blue-fixed-200
                         {% else %}border-gray-600 bg-gray-700/40 text-gray-300{% endif %}">
                         {{ job.status|replace('_', ' ')|title }}
                     </span>
@@ -277,7 +277,7 @@
                         <li class="rounded-lg border border-gray-700 bg-gray-950/50 px-3 py-2">
                             {% set root_display_path = root.path_display if root.path_display is defined and root.path_display else root.path %}
                             <div class="flex flex-wrap items-center gap-2">
-                                <span class="inline-flex rounded-full border px-2 py-0.5 text-xs font-bold {% if root.is_active %}border-blue-500/30 bg-blue-500/10 text-blue-200{% else %}border-gray-600 bg-gray-700/40 text-gray-300{% endif %}">
+                                <span class="inline-flex rounded-full border px-2 py-0.5 text-xs font-bold {% if root.is_active %}border-blue-fixed-500/30 bg-blue-fixed-500/10 text-blue-fixed-200{% else %}border-gray-600 bg-gray-700/40 text-gray-300{% endif %}">
                                     {{ 'Active' if root.is_active else 'Inactive' }}
                                 </span>
                                 {% if root.path_exists is not none %}
@@ -359,7 +359,7 @@
             <div class="flex flex-wrap gap-3">
                 <button
                     @click="copySnapshot()"
-                    class="rounded-lg border border-blue-500/30 bg-blue-500/10 px-4 py-2 text-sm font-bold text-blue-200 transition-colors hover:border-blue-400/50 hover:bg-blue-500/20"
+                    class="rounded-lg border border-blue-fixed-500/30 bg-blue-fixed-500/10 px-4 py-2 text-sm font-bold text-blue-fixed-200 transition-colors hover:border-blue-fixed-400/50 hover:bg-blue-fixed-500/20"
                 >
                     Copy Support Snapshot
                 </button>

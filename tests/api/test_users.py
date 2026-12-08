@@ -186,14 +186,14 @@ def test_update_preferences_rejects_invalid_goal(auth_client):
 
 
 def test_update_preferences_saves_and_resets_appearance(auth_client, db, normal_user):
-    saved = auth_client.patch("/api/users/me/preferences", json={"appearance": {"theme": "noir", "accent": "red"}})
+    saved = auth_client.patch("/api/users/me/preferences", json={"appearance": {"theme": "noir", "accent": "cyan"}})
     assert saved.status_code == 200
-    assert auth_client.get("/api/users/me/preferences").json()["appearance"] == {"theme": "noir", "accent": "red"}
+    assert auth_client.get("/api/users/me/preferences").json()["appearance"] == {"theme": "noir", "accent": "cyan"}
 
     # Other preference changes leave the theme alone.
     auth_client.patch("/api/users/me/preferences", json={"monthly_reading_goal": 12})
     db.refresh(normal_user)
-    assert normal_user.appearance == {"theme": "noir", "accent": "red"}
+    assert normal_user.appearance == {"theme": "noir", "accent": "cyan"}
 
     auth_client.patch("/api/users/me/preferences", json={"appearance": {"theme": None, "accent": "violet"}})
     db.refresh(normal_user)

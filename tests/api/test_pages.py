@@ -1430,7 +1430,7 @@ def _theme_settings(monkeypatch, **values):
 
 
 def test_pages_render_the_users_theme(client, db, normal_user, monkeypatch):
-    normal_user.appearance = {"theme": "noir", "accent": "red"}
+    normal_user.appearance = {"theme": "noir", "accent": "cyan"}
     db.commit()
     _sign_in_with_request_state(normal_user)
     _theme_settings(monkeypatch)
@@ -1438,11 +1438,11 @@ def test_pages_render_the_users_theme(client, db, normal_user, monkeypatch):
     response = client.get("/user/dashboard")
 
     assert response.status_code == 200
-    assert '<html lang="en" data-theme="noir" data-accent="red">' in response.text
+    assert '<html lang="en" data-theme="noir" data-accent="cyan">' in response.text
 
 
 def test_pages_use_the_server_default_when_user_themes_are_off(client, db, normal_user, monkeypatch):
-    normal_user.appearance = {"theme": "noir", "accent": "red"}
+    normal_user.appearance = {"theme": "noir", "accent": "cyan"}
     db.commit()
     _sign_in_with_request_state(normal_user)
     _theme_settings(monkeypatch, enabled=False, default_theme="midnight", default_accent="violet")
@@ -1459,7 +1459,7 @@ def test_reader_always_uses_the_default_theme(client, db, normal_user, monkeypat
     db.add_all([series, volume])
     db.commit()
     comic = create_comic(db, volume, library.active_root, "theme-reader.cbz", filename="theme-reader.cbz", page_count=2)
-    normal_user.appearance = {"theme": "noir", "accent": "red"}
+    normal_user.appearance = {"theme": "noir", "accent": "cyan"}
     normal_user.accessible_libraries.append(library)
     db.commit()
     _sign_in_with_request_state(normal_user)

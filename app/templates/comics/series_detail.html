@@ -135,7 +135,7 @@
                                 <span class="bg-gray-700 px-3 py-1 rounded-full text-gray-300 border border-gray-600" x-text="`${series?.volume_count || 0} Vols`"></span>
 
                                 <template x-if="!isStandalone">
-                                    <span class="bg-blue-900/50 px-3 py-1 rounded-full text-blue-200 border border-blue-800" x-text="`${series?.total_issues || 0} Issues`"></span>
+                                    <span class="bg-blue-fixed-900/50 px-3 py-1 rounded-full text-blue-fixed-200 border border-blue-fixed-800" x-text="`${series?.total_issues || 0} Issues`"></span>
                                 </template>
 
                                 <template x-if="series?.annual_count > 0">

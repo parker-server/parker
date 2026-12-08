@@ -118,19 +118,19 @@
     --accent-950: 23 37 84;
 }
 
-[data-accent="red"] {
-    /* Tailwind red */
-    --accent-50: 254 242 242;
-    --accent-100: 254 226 226;
-    --accent-200: 254 202 202;
-    --accent-300: 252 165 165;
-    --accent-400: 248 113 113;
-    --accent-500: 239 68 68;
-    --accent-600: 220 38 38;
-    --accent-700: 185 28 28;
-    --accent-800: 153 27 27;
-    --accent-900: 127 29 29;
-    --accent-950: 69 10 10;
+[data-accent="cyan"] {
+    /* Tailwind cyan; 500 and up are deepened so white button text stays readable */
+    --accent-50: 236 254 255;
+    --accent-100: 207 250 254;
+    --accent-200: 165 243 252;
+    --accent-300: 103 232 249;
+    --accent-400: 34 211 238;
+    --accent-500: 7 140 172;
+    --accent-600: 14 116 144;
+    --accent-700: 21 94 117;
+    --accent-800: 22 78 99;
+    --accent-900: 16 64 82;
+    --accent-950: 8 51 68;
 }
 
 [data-accent="amber"] {
