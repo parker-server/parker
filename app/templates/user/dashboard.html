@@ -738,6 +738,7 @@ function dashboard() {
     // Pre-calculate the review year outside the return for clarity
     const now = new Date();
     const currentMonth = now.getMonth();
+    const currentDay = now.getDate();
     const currentYear = now.getFullYear();
     const activeReviewYear = (currentMonth === 0) ? currentYear - 1 : currentYear;
 
@@ -952,8 +953,10 @@ function dashboard() {
 
         shouldShowYearInReviewBanner() {
 
-            // Only show in December or January, and only for 2025 or later
-            const isYearEndPeriod = (currentMonth === 11 || currentMonth === 0);
+            // Only show from December 15 through January, and only for 2025 or later.
+            // December 15 matches YEAR_IN_REVIEW_START_DAY in app/services/notifications/producers.py,
+            // so the banner and the notification arrive together.
+            const isYearEndPeriod = (currentMonth === 11 && currentDay >= 15) || currentMonth === 0;
             
             // Launch floor: Don't show banners for years before 2025
             const isPostLaunch = activeReviewYear >= 2025;

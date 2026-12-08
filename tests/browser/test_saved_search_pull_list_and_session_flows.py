@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -308,6 +308,26 @@ def test_dashboard_social_insights_prompt_dismissal_uses_namespaced_storage(page
 
     page.reload(wait_until="networkidle")
     assert page.get_by_role("heading", name="Help anonymous social rails feel more alive").count() == 0
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize(
+    ("today", "shown"),
+    [
+        ("2026-12-01T12:00:00", False),
+        ("2026-12-14T12:00:00", False),
+        ("2026-12-15T12:00:00", True),
+        ("2027-01-20T12:00:00", True),
+        ("2027-02-01T12:00:00", False),
+    ],
+)
+def test_dashboard_year_in_review_banner_starts_with_the_notification(page, browser_server, today, shown):
+    # The banner appears on December 15, the same day the Year in Review notification goes out.
+    page.clock.set_fixed_time(datetime.fromisoformat(today))
+    page.goto(f"{browser_server['base_url']}/user/dashboard", wait_until="networkidle")
+    page.get_by_role("heading", name="browser-user").wait_for()
+
+    assert page.get_by_role("link", name="View My Review").count() == (1 if shown else 0)
 
 
 @pytest.mark.browser
