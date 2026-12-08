@@ -27,7 +27,7 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2 text-xs font-bold uppercase">
-                <span data-testid="active-running-count" class="px-3 py-1 rounded-full bg-blue-900/40 text-blue-200 border border-blue-800">
+                <span data-testid="active-running-count" class="px-3 py-1 rounded-full bg-blue-fixed-900/40 text-blue-fixed-200 border border-blue-fixed-800">
                     <span x-text="activeCounts.running"></span> running
                 </span>
                 <span data-testid="active-pending-count" class="px-3 py-1 rounded-full bg-gray-700 text-gray-200 border border-gray-600">
@@ -53,7 +53,7 @@
                 </thead>
                 <tbody class="divide-y divide-gray-700">
                     <template x-for="job in activeJobs" :key="job.id">
-                        <tr data-testid="active-job-row" class="transition-colors" :class="job.status === 'running' ? 'bg-blue-950/20' : 'hover:bg-gray-750'">
+                        <tr data-testid="active-job-row" class="transition-colors" :class="job.status === 'running' ? 'bg-blue-fixed-950/20' : 'hover:bg-gray-750'">
                             <td class="px-6 py-4 font-mono text-sm text-gray-100">
                                 <span x-text="formatQueuePosition(job)"></span>
                                 <span x-show="job.lane && job.lane !== 'library'" class="block font-sans text-xs text-gray-500" x-text="`${job.lane} lane`"></span>
@@ -63,7 +63,7 @@
                                 <span
                                     class="px-2 py-1 text-xs font-bold rounded-full"
                                     :class="{
-                                        'bg-blue-900 text-blue-200': job.status === 'running',
+                                        'bg-blue-fixed-900 text-blue-fixed-200': job.status === 'running',
                                         'bg-gray-600 text-gray-200': job.status === 'pending'
                                     }"
                                     x-text="job.status === 'running' ? 'running' : 'queued'"
@@ -74,7 +74,7 @@
                                 <span
                                     class="px-2 py-1 text-xs font-bold rounded border uppercase"
                                     :class="{
-                                        'bg-blue-900/30 text-blue-200 border-blue-800': job.job_type === 'scan',
+                                        'bg-blue-fixed-900/30 text-blue-fixed-200 border-blue-fixed-800': job.job_type === 'scan',
                                         'bg-purple-900/30 text-purple-200 border-purple-800': job.job_type === 'thumbnail',
                                         'bg-orange-900/30 text-orange-200 border-orange-800': job.job_type === 'cleanup',
                                         'bg-cyan-900/30 text-cyan-200 border-cyan-800': job.job_type === 'metadata_rehydrate',
@@ -138,7 +138,7 @@
                                 <span
                                     class="px-2 py-1 text-xs font-bold rounded border uppercase"
                                     :class="{
-                                        'bg-blue-900/30 text-blue-200 border-blue-800': job.job_type === 'scan',
+                                        'bg-blue-fixed-900/30 text-blue-fixed-200 border-blue-fixed-800': job.job_type === 'scan',
                                         'bg-purple-900/30 text-purple-200 border-purple-800': job.job_type === 'thumbnail',
                                         'bg-orange-900/30 text-orange-200 border-orange-800': job.job_type === 'cleanup',
                                         'bg-cyan-900/30 text-cyan-200 border-cyan-800': job.job_type === 'metadata_rehydrate',
@@ -155,7 +155,7 @@
                                     class="px-2 py-1 text-xs font-bold rounded-full"
                                     :class="{
                                         'bg-green-900 text-green-200': job.status === 'completed',
-                                        'bg-blue-900 text-blue-200': job.status === 'running',
+                                        'bg-blue-fixed-900 text-blue-fixed-200': job.status === 'running',
                                         'bg-red-900 text-red-200': job.status === 'failed',
                                         'bg-gray-600 text-gray-200': job.status === 'pending'
                                     }"
@@ -240,8 +240,8 @@
                                     <div class="text-2xl font-bold text-green-400" x-text="selectedJob.summary.imported || 0"></div>
                                     <div class="text-xs text-gray-400 uppercase">Imported</div>
                                 </div>
-                                <div class="bg-blue-900/30 p-3 rounded border border-blue-900/50">
-                                    <div class="text-2xl font-bold text-blue-400" x-text="selectedJob.summary.updated || 0"></div>
+                                <div class="bg-blue-fixed-900/30 p-3 rounded border border-blue-fixed-900/50">
+                                    <div class="text-2xl font-bold text-blue-fixed-400" x-text="selectedJob.summary.updated || 0"></div>
                                     <div class="text-xs text-gray-400 uppercase">Updated</div>
                                 </div>
                                 <div class="bg-gray-700/30 p-3 rounded border border-gray-700">

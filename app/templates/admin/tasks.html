@@ -19,7 +19,7 @@
             <div class="flex justify-between items-start">
                 <div>
                     <h3 class="text-xl font-bold text-white flex items-center gap-2">
-                        {{ lucide_icon("database", "h-5 w-5 text-blue-300") }} Database Cleanup
+                        {{ lucide_icon("database", "h-5 w-5 text-blue-fixed-300") }} Database Cleanup
                     </h3>
                     <p class="text-gray-400 mt-2 text-sm max-w-xl">
                         Scans the database for empty nodes, orphaned metadata, stale thumbnails, missing-file records, and old completed or failed job history.
@@ -111,7 +111,7 @@
             <div class="flex justify-between items-start">
                 <div>
                     <h3 class="text-xl font-bold text-white flex items-center gap-2">
-                        {{ lucide_icon("pen-line", "h-5 w-5 text-blue-300") }} Enrich Descriptions
+                        {{ lucide_icon("pen-line", "h-5 w-5 text-blue-fixed-300") }} Enrich Descriptions
                     </h3>
                     <p class="text-gray-400 mt-2 text-sm max-w-xl">
                         Scans all auto-generated Reading Lists and attempts to match them against the internal database of event descriptions.
@@ -132,9 +132,9 @@
 
             <div x-show="activeTask === 'refresh-descriptions' && lastResult"
                  x-transition
-                 class="mt-6 bg-blue-900/20 rounded p-4 border border-blue-500/30 font-mono text-sm">
+                 class="mt-6 bg-blue-fixed-900/20 rounded p-4 border border-blue-fixed-500/30 font-mono text-sm">
                 <div class="flex justify-between items-center mb-2">
-                    <span class="text-blue-400 font-bold">Enrichment Complete</span>
+                    <span class="text-blue-fixed-400 font-bold">Enrichment Complete</span>
                     <button x-on:click="lastResult = null" class="text-gray-500 hover:text-white text-xs">Dismiss</button>
                 </div>
                 <div class="text-gray-300">

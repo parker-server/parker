@@ -69,8 +69,46 @@ def test_checkboxes_follow_the_accent(page, browser_server):
     checkbox = "input[type='checkbox']"
 
     assert _color(page, checkbox, "accentColor") == "rgb(37, 99, 235)"
-    page.evaluate("document.documentElement.dataset.accent = 'red'")
-    assert _color(page, checkbox, "accentColor") == "rgb(220, 38, 38)"
+    page.evaluate("document.documentElement.dataset.accent = 'cyan'")
+    assert _color(page, checkbox, "accentColor") == "rgb(14, 116, 144)"
+
+
+@pytest.mark.browser
+def test_admin_stat_and_card_colors_keep_their_blue_whatever_the_accent(page, browser_server):
+    from app.models.user import User
+
+    session = browser_server["db_factory"]()
+    session.get(User, browser_server["seed"]["user_id"]).is_superuser = True
+    session.commit()
+    session.close()
+    base_url = browser_server["base_url"]
+
+    # Total Series sits beside green and purple stats, so it keeps its own blue.
+    page.goto(f"{base_url}/admin/stats", wait_until="networkidle")
+    page.evaluate("document.documentElement.dataset.accent = 'cyan'")
+    assert _color(page, "div.text-3xl.text-blue-fixed-400", "color") == "rgb(96, 165, 250)"
+
+    # Each dashboard card has its own color, so Libraries keeps its blue whatever the accent.
+    page.goto(f"{base_url}/admin/", wait_until="networkidle")
+    page.evaluate("document.documentElement.dataset.accent = 'cyan'")
+    libraries_icon = "a[href$='/admin/libraries'] svg"
+    assert _color(page, libraries_icon, "color") == "rgb(147, 197, 253)"
+
+
+@pytest.mark.browser
+def test_reader_page_color_sets_keep_their_blue_whatever_the_accent(page, browser_server):
+    base_url, seed = browser_server["base_url"], browser_server["seed"]
+
+    # Issues read sits beside green time and purple pages, so it keeps its own blue.
+    page.goto(f"{base_url}/user/dashboard", wait_until="networkidle")
+    page.evaluate("document.documentElement.dataset.accent = 'cyan'")
+    assert _color(page, "div.text-base.text-blue-fixed-400", "color") == "rgb(96, 165, 250)"
+
+    # Character chips are blue beside green teams and purple locations.
+    page.goto(f"{base_url}/comics/{seed['in_progress_comic_id']}", wait_until="networkidle")
+    page.evaluate("document.documentElement.dataset.accent = 'cyan'")
+    chip = page.get_by_role("link", name="Captain Smoke")
+    assert chip.evaluate("el => getComputedStyle(el).color") == "rgb(191, 219, 254)"
 
 
 def _html_theme(page) -> list[str]:
@@ -102,13 +140,13 @@ def test_picked_theme_applies_right_away_and_on_every_page_but_the_reader(page, 
         assert _html_theme(page) == ["default", "blue"]
 
         _pick(page, '[data-theme-option="noir"]')
-        _pick(page, '[data-accent-option="red"]')
-        assert _html_theme(page) == ["noir", "red"]
+        _pick(page, '[data-accent-option="cyan"]')
+        assert _html_theme(page) == ["noir", "cyan"]
         assert page.get_attribute('[data-theme-option="noir"]', "aria-checked") == "true"
 
         # The server renders the saved theme from now on.
         page.goto(f"{base_url}/series/{seed['series_id']}", wait_until="networkidle")
-        assert _html_theme(page) == ["noir", "red"]
+        assert _html_theme(page) == ["noir", "cyan"]
         assert page.eval_on_selector("body", "el => getComputedStyle(el).backgroundColor") == "rgb(10, 10, 11)"
 
         page.goto(f"{base_url}/reader/{seed['active_comic_id']}", wait_until="networkidle")

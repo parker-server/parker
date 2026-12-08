@@ -30,7 +30,7 @@
                 </div>
 
                 <div class="bg-gray-800 rounded-lg p-6 border border-gray-700 shadow-lg">
-                    <div class="text-3xl font-bold text-blue-400 mb-1" x-text="stats?.counts?.series"></div>
+                    <div class="text-3xl font-bold text-blue-fixed-400 mb-1" x-text="stats?.counts?.series"></div>
                     <div class="text-sm text-gray-400">Total Series</div>
                 </div>
 
@@ -91,7 +91,7 @@
 
                     <div>
                         <h3 class="font-bold text-white mb-4 flex items-center gap-2">
-                            {{ lucide_icon("library", "h-5 w-5 text-blue-300") }} Reading Habits by Genre
+                            {{ lucide_icon("library", "h-5 w-5 text-blue-fixed-300") }} Reading Habits by Genre
                         </h3>
                         <div class="space-y-4">
                             <template x-for="item in genreStats" :key="item.genre">
@@ -106,7 +106,7 @@
                                         <div class="absolute inset-0 bg-gray-600/30"></div>
                                         <div
                                             class="h-full rounded-full transition-all duration-500"
-                                            :class="item.read_pct > 80 ? 'bg-green-500' : (item.read_pct > 30 ? 'bg-blue-500' : 'bg-orange-500')"
+                                            :class="item.read_pct > 80 ? 'bg-green-500' : (item.read_pct > 30 ? 'bg-blue-fixed-500' : 'bg-orange-500')"
                                             :style="`width: ${item.read_pct}%`"
                                         ></div>
                                     </div>
@@ -123,7 +123,7 @@
                             <template x-for="item in genreStats" :key="item.genre">
                                 <div class="flex items-center justify-between p-3 bg-gray-900/50 rounded border border-gray-700/50">
                                     <span class="text-gray-300" x-text="item.genre"></span>
-                                    <span class="font-mono text-blue-400 text-sm" x-text="window.parker.formatBytes(item.size_bytes)"></span>
+                                    <span class="font-mono text-blue-fixed-400 text-sm" x-text="window.parker.formatBytes(item.size_bytes)"></span>
                                 </div>
                             </template>
                         </div>

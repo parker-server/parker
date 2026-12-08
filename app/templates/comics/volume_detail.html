@@ -109,7 +109,7 @@
                                 <div class="flex flex-wrap items-center justify-center md:justify-start gap-2 md:gap-4 text-sm text-gray-300">
 
                                     <template x-if="!isStandalone">
-                                        <span class="bg-blue-900/50 px-3 py-1 rounded-full border border-blue-800 text-blue-100" x-text="`${volume?.total_issues || 0} Issues`"></span>
+                                        <span class="bg-blue-fixed-900/50 px-3 py-1 rounded-full border border-blue-fixed-800 text-blue-fixed-100" x-text="`${volume?.total_issues || 0} Issues`"></span>
                                     </template>
 
                                     <template x-if="volume?.annual_count > 0">

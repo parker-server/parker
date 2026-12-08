@@ -35,7 +35,7 @@
                 <div class="px-4 py-2 bg-gray-900/50 text-xs font-bold text-gray-400 uppercase tracking-wider sticky top-0 backdrop-blur-sm">Series</div>
                 <template x-for="item in results.series" :key="item.id">
                     <a :href="window.parker.route('pages.series_detail', {series_id: item.id })" class="block px-4 py-2 hover:bg-gray-700 transition-colors flex items-center gap-3 group">
-                        {{ lucide_icon("library", "h-5 w-5 flex-shrink-0 text-blue-300 group-hover:scale-110 transition-transform") }}
+                        {{ lucide_icon("library", "h-5 w-5 flex-shrink-0 text-blue-fixed-300 group-hover:scale-110 transition-transform") }}
                         <div class="min-w-0">
                             <div class="font-bold text-white truncate" x-text="item.name"></div>
                             <div class="text-xs text-gray-500" x-text="item.year || 'Series'"></div>
@@ -90,10 +90,10 @@
 
                 <template x-for="item in results.characters" :key="'char'+item.id">
                     <a :href="window.parker.route('pages.timelines', {}, `type=character&name=${encodeURIComponent(item.name)}`)" class="block px-4 py-2 hover:bg-gray-700 transition-colors flex items-center gap-3 group">
-                        {{ lucide_icon("mask", "h-5 w-5 flex-shrink-0 text-blue-300 group-hover:scale-110 transition-transform") }}
+                        {{ lucide_icon("mask", "h-5 w-5 flex-shrink-0 text-blue-fixed-300 group-hover:scale-110 transition-transform") }}
                         <div class="min-w-0">
                             <div class="font-bold text-white truncate" x-text="item.name"></div>
-                            <div class="text-xs text-blue-400">Character</div>
+                            <div class="text-xs text-blue-fixed-400">Character</div>
                         </div>
                     </a>
                 </template>
