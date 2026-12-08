@@ -515,3 +515,13 @@ def test_get_avatar_not_found_when_user_or_avatar_missing(client, db, normal_use
     missing_avatar = client.get(f"/api/users/{normal_user.id}/avatar")
     assert missing_avatar.status_code == 404
     assert missing_avatar.json()["detail"] == "Avatar not found"
+
+
+def test_user_routes_are_sync_so_they_run_in_the_threadpool():
+    # An async route would run its blocking queries on the event loop and stall
+    # the whole worker. upload_avatar awaits the upload and is reworked separately.
+    import inspect
+    from app.api.users import router
+
+    async_routes = [route.name for route in router.routes if inspect.iscoroutinefunction(route.endpoint)]
+    assert async_routes == ["upload_avatar"]

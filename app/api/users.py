@@ -130,7 +130,7 @@ class UserPreferencesUpdateRequest(BaseModel):
 @router.get("/me/dashboard", name="dashboard")
 # Optimized Enhanced Dashboard Endpoint - Add to users.py
 # Reduces number of queries and eliminates N+1 issues
-async def get_user_dashboard(db: SessionDep, current_user: CurrentUser):
+def get_user_dashboard(db: SessionDep, current_user: CurrentUser):
     """
     Optimized User Dashboard - Minimizes database queries
     """
@@ -203,13 +203,13 @@ async def get_user_dashboard(db: SessionDep, current_user: CurrentUser):
 
 
 @router.get("/me/opds-tokens", response_model=List[OPDSTokenResponse], name="list_opds_tokens")
-async def list_opds_tokens(db: SessionDep, current_user: CurrentUser):
+def list_opds_tokens(db: SessionDep, current_user: CurrentUser):
     _ensure_opds_enabled(db)
     return list_active_opds_tokens(db, current_user)
 
 
 @router.post("/me/opds-tokens", response_model=OPDSTokenCreateResponse, name="create_opds_token")
-async def create_opds_token_for_user(
+def create_opds_token_for_user(
         payload: OPDSTokenCreateRequest,
         db: SessionDep,
         current_user: CurrentUser,
@@ -233,7 +233,7 @@ async def create_opds_token_for_user(
 
 
 @router.delete("/me/opds-tokens/{token_id}", name="revoke_opds_token")
-async def revoke_opds_token_for_user(token_id: int, db: SessionDep, current_user: CurrentUser):
+def revoke_opds_token_for_user(token_id: int, db: SessionDep, current_user: CurrentUser):
     _ensure_opds_enabled(db)
     token = revoke_opds_token(db, current_user, token_id)
     if not token:
@@ -302,7 +302,7 @@ def get_avatar(user_id: int, db: SessionDep):
     return FileResponse(file_path)
 
 @router.get("/me/preferences", name="preferences")
-async def get_preferences(db: SessionDep, current_user: CurrentUser):
+def get_preferences(db: SessionDep, current_user: CurrentUser):
     """Get user preferences"""
     user = db.query(User).filter(User.id == current_user.id).first()
 
@@ -318,7 +318,7 @@ async def get_preferences(db: SessionDep, current_user: CurrentUser):
     }
 
 @router.patch("/me/preferences", name="update_preferences")
-async def update_preferences(payload: UserPreferencesUpdateRequest, db: SessionDep, current_user: CurrentUser):
+def update_preferences(payload: UserPreferencesUpdateRequest, db: SessionDep, current_user: CurrentUser):
     """Update user preferences"""
 
     have_settings_changed = False
@@ -345,7 +345,7 @@ async def update_preferences(payload: UserPreferencesUpdateRequest, db: SessionD
     return {"status": "success", "message": "Preferences updated"}
 
 @router.put("/me/password", name="update_password")
-async def update_password(
+def update_password(
     payload: UserPasswordUpdateRequest,
     db: SessionDep,
     current_user: CurrentUser
@@ -374,7 +374,7 @@ async def update_password(
 
 
 @router.get("/me/year-in-review", name="year_in_review")
-async def get_year_in_review(
+def get_year_in_review(
         service: Annotated[StatisticsService, Depends(get_stats_service)],
         year: Optional[int] = None
 ):
@@ -391,7 +391,7 @@ async def get_year_in_review(
 
 # 1. List Users
 @router.get("/", response_model=PaginatedResponse, tags=["admin"], name="list")
-async def list_users(
+def list_users(
         db: SessionDep,
         admin: AdminUser,
         params: Annotated[PaginationParams, Depends()],
@@ -435,7 +435,7 @@ async def list_users(
 
 # Create User (Admin Only)
 @router.post("/", response_model=UserListResponse, tags=["admin"], name="create")
-async def create_user(
+def create_user(
         user_in: UserCreateRequest,
         db: SessionDep,
         admin: AdminUser
@@ -476,7 +476,7 @@ async def create_user(
 
 # Update User (e.g. Change Password)
 @router.patch("/{user_id}", tags=["admin"], name="update")
-async def update_user(
+def update_user(
         user_id: int,
         updates: UserUpdateRequest,
         db: SessionDep,
@@ -529,7 +529,7 @@ async def update_user(
 
 # 4. Delete User
 @router.delete("/{user_id}", tags=["admin"], name="delete")
-async def delete_user(
+def delete_user(
         user_id: int,
         db: SessionDep,
         admin: AdminUser
