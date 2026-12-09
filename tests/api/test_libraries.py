@@ -1304,10 +1304,12 @@ def test_update_library_returns_404_for_missing_library(admin_client):
 def test_delete_library_success_and_not_found(admin_client, db):
     library = create_library_with_root(db, "DeleteMe", "/tmp/delete-me")
 
-    success = admin_client.delete(f"/api/libraries/{library.id}")
+    with patch("app.api.libraries.library_watcher.refresh_watches") as mock_refresh:
+        success = admin_client.delete(f"/api/libraries/{library.id}")
     assert success.status_code == 200
     assert success.json() == {"message": "Library deleted"}
     assert db.query(Library).filter(Library.id == library.id).first() is None
+    mock_refresh.assert_called_once()
 
     missing = admin_client.delete("/api/libraries/999999")
     assert missing.status_code == 404

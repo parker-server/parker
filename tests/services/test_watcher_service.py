@@ -1,7 +1,7 @@
 import threading
 import time
 from types import SimpleNamespace
-from unittest.mock import MagicMock, call
+from unittest.mock import ANY, MagicMock, call
 
 import pytest
 from watchdog.observers import Observer
@@ -29,7 +29,12 @@ def _watcher_instance():
     inst.logger = MagicMock()
     inst.observer = MagicMock()
     inst.watches = {}
-    inst.is_running = False
+    # Running, as in the worker that holds the manager lock; refresh_watches
+    # does nothing elsewhere.
+    inst.is_running = True
+    inst._stop_event = threading.Event()
+    inst._resync_thread = None
+    inst._reported_problems = set()
     inst._initialized = True
     return inst
 
@@ -207,12 +212,13 @@ def test_library_watcher_singleton_new_and_init_guard(monkeypatch):
 
 def test_library_watcher_start_and_stop_only_once():
     inst = _watcher_instance()
-    inst.refresh_watches = MagicMock()
+    inst.is_running = False
+    inst._sync_watches = MagicMock()
 
     inst.start()
     inst.start()
 
-    inst.refresh_watches.assert_called_once()
+    inst._sync_watches.assert_called_once()
     inst.observer.start.assert_called_once()
     assert inst.is_running is True
 
@@ -441,3 +447,129 @@ def test_real_watchdog_event_queues_scan_for_new_archive(monkeypatch, tmp_path):
         observer.unschedule(watch)
         observer.stop()
         observer.join(timeout=5)
+
+
+def _mock_watched_libraries(monkeypatch, libraries):
+    db = MagicMock()
+    q = db.query.return_value
+    q.options.return_value = q
+    q.filter.return_value = q
+    q.all.return_value = libraries
+    monkeypatch.setattr(watcher, "SessionLocal", lambda: db)
+    monkeypatch.setattr(watcher, "get_cached_setting", lambda key, default: 60)
+    return q
+
+
+def _wait_for(condition, timeout=5):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if condition():
+            return True
+        time.sleep(0.02)
+    return False
+
+
+def test_refresh_watches_does_nothing_in_a_worker_not_running_the_watcher(monkeypatch):
+    # Only the worker holding the manager lock runs the watcher. Elsewhere a
+    # refresh would schedule watches on an observer that never starts.
+    inst = _watcher_instance()
+    inst.is_running = False
+    session_ctor = MagicMock()
+    monkeypatch.setattr(watcher, "SessionLocal", session_ctor)
+
+    inst.refresh_watches()
+
+    session_ctor.assert_not_called()
+    inst.observer.schedule.assert_not_called()
+
+
+def test_running_watcher_picks_up_edits_saved_by_other_workers(monkeypatch):
+    inst = _watcher_instance()
+    inst.is_running = False
+    q = _mock_watched_libraries(monkeypatch, [])
+    monkeypatch.setattr(watcher.LibraryWatcher, "RESYNC_INTERVAL_SECONDS", 0.05)
+    monkeypatch.setattr(watcher, "LibraryEventHandler", MagicMock(return_value=MagicMock()))
+
+    inst.start()
+    resync_thread = inst._resync_thread
+    try:
+        inst.observer.schedule.assert_not_called()
+
+        # Another worker turns on watch mode. Its refresh_watches call can't
+        # reach this process, so only the resync can pick it up.
+        q.all.return_value = [SimpleNamespace(id=3, name="Three", active_roots=[SimpleNamespace(id=30, path="/library/three")])]
+
+        assert _wait_for(lambda: inst.observer.schedule.called)
+        inst.observer.schedule.assert_called_once_with(ANY, "/library/three", recursive=True)
+    finally:
+        inst.stop()
+
+    assert not resync_thread.is_alive()
+
+
+def test_resync_loop_keeps_running_after_a_failed_sync(monkeypatch):
+    inst = _watcher_instance()
+    monkeypatch.setattr(watcher.LibraryWatcher, "RESYNC_INTERVAL_SECONDS", 0.01)
+    inst._sync_watches = MagicMock(side_effect=[RuntimeError("db broke"), None, None, None, None, None])
+
+    thread = threading.Thread(target=inst._resync_loop)
+    thread.start()
+    try:
+        assert _wait_for(lambda: inst._sync_watches.call_count >= 2)
+    finally:
+        inst._stop_event.set()
+        thread.join(timeout=5)
+
+    inst.logger.exception.assert_called_once()
+
+
+def test_failed_watch_is_logged_once_and_retried_without_piling_up_handlers(monkeypatch):
+    # A root on an offline share fails every resync until it comes back.
+    inst = _watcher_instance()
+    _mock_watched_libraries(monkeypatch, [SimpleNamespace(id=4, name="Four", active_roots=[SimpleNamespace(id=40, path="/library/offline")])])
+    monkeypatch.setattr(watcher, "LibraryEventHandler", MagicMock(side_effect=lambda *args: MagicMock()))
+    inst.observer.schedule.side_effect = [FileNotFoundError("offline"), FileNotFoundError("offline"), "watch"]
+
+    inst.refresh_watches()
+    inst.refresh_watches()
+
+    assert inst.watches == {}
+    assert inst.logger.error.call_count == 1
+    # watchdog keeps a handler registered when scheduling fails, so each
+    # failed attempt must remove its own.
+    assert inst.observer.remove_handler_for_watch.call_count == 2
+
+    inst.refresh_watches()
+
+    assert list(inst.watches.keys()) == [(4, 40)]
+    assert inst.logger.error.call_count == 1
+
+
+def test_watcher_starts_with_a_missing_root_and_watches_it_once_it_appears(monkeypatch, tmp_path):
+    # An offline share at startup used to make observer.start() raise, which
+    # stopped the watcher and the worker starting it.
+    add_task = MagicMock()
+    monkeypatch.setattr(watcher.scan_manager, "add_task", add_task)
+    monkeypatch.setattr(watcher.LibraryWatcher, "RESYNC_INTERVAL_SECONDS", 0.05)
+    monkeypatch.setattr(watcher, "_get_batch_window_seconds", lambda: 0.1)
+    root = tmp_path / "offline-share"
+    _mock_watched_libraries(monkeypatch, [SimpleNamespace(id=6, name="Six", active_roots=[SimpleNamespace(id=60, path=str(root))])])
+
+    inst = _watcher_instance()
+    inst.is_running = False
+    inst.observer = Observer()
+
+    inst.start()
+    try:
+        assert inst.is_running is True
+        assert inst.watches == {}
+        inst.logger.error.assert_called_once()
+
+        root.mkdir()
+        assert _wait_for(lambda: (6, 60) in inst.watches)
+
+        (root / "new-issue.cbz").write_bytes(b"not a real archive for watcher coverage")
+        assert _wait_for(lambda: add_task.called)
+        add_task.assert_called_once_with(6, force=False)
+    finally:
+        inst.stop()

@@ -4,6 +4,7 @@ import threading
 from pathlib import Path
 from sqlalchemy.orm import selectinload
 from watchdog.observers import Observer
+from watchdog.observers.api import ObservedWatch
 from watchdog.events import FileSystemEventHandler
 from app.core import setting_keys
 from app.database import SessionLocal
@@ -150,6 +151,10 @@ class LibraryWatcher:
     _instance = None
     # Library routes can call refresh_watches from several threads at once.
     _refresh_lock = threading.Lock()
+    # Only the worker holding the manager lock runs the watcher, but a library
+    # edit can land on any worker. The running watcher re-reads the database
+    # this often so it picks up edits saved by the other workers.
+    RESYNC_INTERVAL_SECONDS = 60
 
     def __new__(cls):
         if cls._instance is None:
@@ -165,28 +170,68 @@ class LibraryWatcher:
         self.observer = Observer()
         self.watches = {}  # Map (library_id, root_id) -> (watch_object, handler)
         self.is_running = False
+        self._stop_event = threading.Event()
+        self._resync_thread: threading.Thread | None = None
+        # Problems already logged, so the periodic resync logs each one once.
+        self._reported_problems: set[tuple] = set()
         self._initialized = True
 
     def start(self):
         """Start the background observer thread"""
         if not self.is_running:
-            self.refresh_watches()
+            # Start the observer before adding watches: a watch added to a
+            # stopped observer only fails when the observer starts, so one
+            # missing root would stop the whole watcher (and this worker).
+            # Added to a running observer, it fails alone and is retried.
             self.observer.start()
             self.is_running = True
+            self._sync_watches()
+            self._stop_event.clear()
+            self._resync_thread = threading.Thread(
+                target=self._resync_loop,
+                name="library-watcher-resync",
+                daemon=True,
+            )
+            self._resync_thread.start()
             self.logger.info("Library Watcher Started")
 
     def stop(self):
         """Stop the observer"""
         if self.is_running:
+            self._stop_event.set()
+            if self._resync_thread is not None:
+                self._resync_thread.join(timeout=5)
+                self._resync_thread = None
             self.observer.stop()
             self.observer.join()
             self.is_running = False
             self.logger.info("Library Watcher Stopped")
 
     def refresh_watches(self):
-        """Sync active watches with the Database"""
+        """Sync active watches with the Database.
+
+        Does nothing in a worker that isn't running the watcher: the running
+        watcher picks up the change on its next resync.
+        """
+        if not self.is_running:
+            return
+        self._sync_watches()
+
+    def _sync_watches(self):
         with self._refresh_lock:
             self._refresh_watches()
+
+    def _resync_loop(self):
+        while not self._stop_event.wait(self.RESYNC_INTERVAL_SECONDS):
+            try:
+                self._sync_watches()
+            except Exception:
+                self.logger.exception("Library watcher resync failed")
+
+    def _report_once(self, problems: set[tuple], problem: tuple, message: str):
+        problems.add(problem)
+        if problem not in self._reported_problems:
+            self.logger.error(message)
 
     def _refresh_watches(self):
         db = SessionLocal()
@@ -212,23 +257,43 @@ class LibraryWatcher:
             batch_window = _get_batch_window_seconds()
 
             # 2. Add new watches
+            problems: set[tuple] = set()
             for lib in libraries:
                 if not lib.active_roots:
-                    self.logger.error(f"Library {lib.id} ('{lib.name}') has no active roots; skipping watch")
+                    self._report_once(
+                        problems,
+                        ("no_active_roots", lib.id),
+                        f"Library {lib.id} ('{lib.name}') has no active roots; skipping watch",
+                    )
 
             for key, (lib, active_root) in active_roots.items():
                 if key in self.watches:
                     continue
 
+                handler = LibraryEventHandler(lib.id, int(batch_window))
                 try:
-                    self.logger.info(f"Starting watch for: {active_root.path}")
-                    handler = LibraryEventHandler(lib.id, int(batch_window))
                     watch = self.observer.schedule(handler, active_root.path, recursive=True)
-
-                    # Store both so we can cancel the handler later
-                    self.watches[key] = (watch, handler)
                 except Exception as e:
-                    self.logger.error(f"Failed to watch {active_root.path}: {e}")
+                    # A failed schedule leaves the handler registered in watchdog.
+                    # Remove it so retries on later resyncs don't pile them up.
+                    try:
+                        self.observer.remove_handler_for_watch(
+                            handler, ObservedWatch(active_root.path, recursive=True)
+                        )
+                    except KeyError:
+                        pass
+                    self._report_once(
+                        problems,
+                        ("watch_failed", key),
+                        f"Failed to watch {active_root.path}: {e}. Retrying every {self.RESYNC_INTERVAL_SECONDS}s.",
+                    )
+                    continue
+
+                self.logger.info(f"Starting watch for: {active_root.path}")
+                # Store both so we can cancel the handler later
+                self.watches[key] = (watch, handler)
+
+            self._reported_problems = problems
 
             # 3. Remove old watches (if disabled in DB)
             for key in current_keys:

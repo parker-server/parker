@@ -1032,6 +1032,9 @@ async def delete_library(library_id: int,
 
     db.delete(library)
     db.commit()
+
+    library_watcher.refresh_watches()
+
     return {"message": "Library deleted"}
 
 
