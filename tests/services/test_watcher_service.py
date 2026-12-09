@@ -546,8 +546,8 @@ def test_failed_watch_is_logged_once_and_retried_without_piling_up_handlers(monk
 
 
 def test_watcher_starts_with_a_missing_root_and_watches_it_once_it_appears(monkeypatch, tmp_path):
-    # An offline share at startup used to make observer.start() raise, which
-    # stopped the watcher and the worker starting it.
+    # An offline share at startup used to make observer.start() raise, so the
+    # watcher never started, and main.py then skipped the job queue and scheduler.
     add_task = MagicMock()
     monkeypatch.setattr(watcher.scan_manager, "add_task", add_task)
     monkeypatch.setattr(watcher.LibraryWatcher, "RESYNC_INTERVAL_SECONDS", 0.05)
