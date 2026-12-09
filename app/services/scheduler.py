@@ -1,6 +1,8 @@
 import logging
+import threading
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
+from apscheduler.triggers.interval import IntervalTrigger
 from sqlalchemy.orm import Session
 
 from app.core import setting_keys
@@ -44,6 +46,14 @@ class SchedulerService:
 
     NOTIFICATION_CHECKS_HOUR = 9  # 9 AM, so dated notifications arrive in the morning
 
+    # Only the worker holding the manager lock runs the scheduler, but a
+    # settings change can land on any worker. The running scheduler re-reads
+    # the task intervals this often so it picks up changes saved elsewhere.
+    INTERVAL_SYNC_SECONDS = 60
+    # The settings route and the interval sync job can reschedule at once.
+    _reschedule_lock = threading.Lock()
+    _scheduled_intervals: dict[str, str] | None = None
+
     def __new__(cls):
         if cls._instance is None:
             cls._instance = super(SchedulerService, cls).__new__(cls)
@@ -72,27 +82,40 @@ class SchedulerService:
         finally:
             session.close()
 
+    def _read_task_intervals(self) -> dict[str, str]:
+        """Each task's interval setting, or its default."""
+        return {
+            job_id: self._get_setting_value(setting_keys.task_interval(job_id), config["default_interval"])
+            for job_id, config in self._TASK_REGISTRY.items()
+        }
+
     def reschedule_jobs(self):
         """
         Dynamically configures jobs based on the registry and DB settings.
+
+        Does nothing in a worker that isn't running the scheduler: the running
+        scheduler picks up the change on its next interval sync.
         """
+        if not self._scheduler.running:
+            return
+        with self._reschedule_lock:
+            self._reschedule_jobs()
+
+    def _reschedule_jobs(self):
+        intervals = self._read_task_intervals()
+
         self._scheduler.remove_all_jobs()
         logger.info("Rescheduling system tasks...")
 
         for job_id, config in self._TASK_REGISTRY.items():
-            # 1. Look up the task's interval setting
-            setting_key = setting_keys.task_interval(job_id)
-
-            # 2. Fetch value (or default)
-            interval = self._get_setting_value(setting_key, config["default_interval"])
+            interval = intervals[job_id]
 
             if interval == "disabled":
                 continue
 
-            # 3. Get the actual function method
+            # Get the actual function method
             job_func = getattr(self, config["func"])
 
-            # 4. Schedule
             trigger = self._get_trigger_for_interval(interval, hour=config["default_hour"])
 
             self._scheduler.add_job(
@@ -112,6 +135,23 @@ class SchedulerService:
             replace_existing=True,
         )
         logger.info(f"Scheduled Notification Checks: daily (at {self.NOTIFICATION_CHECKS_HOUR}:00)")
+
+        self._scheduler.add_job(
+            self.run_interval_sync_job,
+            trigger=IntervalTrigger(seconds=self.INTERVAL_SYNC_SECONDS),
+            id="interval_sync",
+            replace_existing=True,
+        )
+        self._scheduled_intervals = intervals
+
+    def run_interval_sync_job(self):
+        """Reschedule when a task interval changed since the last reschedule."""
+        try:
+            if self._read_task_intervals() != self._scheduled_intervals:
+                logger.info("Task intervals changed; rescheduling")
+                self.reschedule_jobs()
+        except Exception as e:
+            logger.error(f"Task interval sync failed: {e}")
 
     @staticmethod
     def _get_trigger_for_interval(interval: str, hour: int) -> CronTrigger:
