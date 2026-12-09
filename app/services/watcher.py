@@ -181,8 +181,9 @@ class LibraryWatcher:
         if not self.is_running:
             # Start the observer before adding watches: a watch added to a
             # stopped observer only fails when the observer starts, so one
-            # missing root would stop the whole watcher (and this worker).
-            # Added to a running observer, it fails alone and is retried.
+            # missing root would stop the whole watcher from starting (and
+            # main.py would then skip the job queue and scheduler). Added to
+            # a running observer, it fails alone and is retried.
             self.observer.start()
             self.is_running = True
             self._sync_watches()
