@@ -452,6 +452,74 @@ def test_startup_logs_version_and_build_commit(monkeypatch, db, caplog):
     assert f"Parker v{settings.version} (commit: feedfac)" in caplog.text
 
 
+def _run_app_startup_and_shutdown(monkeypatch, caplog, lock):
+    from fastapi.testclient import TestClient
+
+    monkeypatch.setattr("app.main.portalocker.lock", lock)
+    monkeypatch.setattr("app.main.log_startup_diagnostics", lambda *args, **kwargs: None)
+    monkeypatch.setattr("app.main.refresh_query_planner_statistics", lambda *args, **kwargs: False)
+    app.state.skip_admin_bootstrap = True
+    try:
+        with caplog.at_level("INFO", logger="app"):
+            with TestClient(app):
+                pass
+    finally:
+        app.state.skip_admin_bootstrap = False
+
+
+def _mock_background_services(monkeypatch):
+    from unittest.mock import MagicMock
+
+    from app.services.scan_manager import scan_manager
+    from app.services.scheduler import scheduler_service
+    from app.services.watcher import library_watcher
+
+    services = {}
+    for name, service in (("watcher", library_watcher), ("scan_manager", scan_manager), ("scheduler", scheduler_service)):
+        start, stop = MagicMock(), MagicMock()
+        monkeypatch.setattr(service, "start", start)
+        monkeypatch.setattr(service, "stop", stop)
+        services[name] = (start, stop)
+    return services
+
+
+def test_startup_starts_every_service_even_when_one_fails(monkeypatch, db, caplog):
+    # A missing watched folder used to make the watcher's start raise. A bare
+    # except then skipped the scan manager and scheduler and logged only that
+    # the worker could not acquire the lock.
+    services = _mock_background_services(monkeypatch)
+    services["watcher"][0].side_effect = RuntimeError("watched folder is missing")
+    services["watcher"][1].side_effect = RuntimeError("watcher was never started")
+
+    _run_app_startup_and_shutdown(monkeypatch, caplog, lambda *args: None)
+
+    for start, stop in services.values():
+        start.assert_called_once()
+        stop.assert_called_once()
+    failures = [record for record in caplog.records if record.levelname == "ERROR" and record.exc_info]
+    assert [record.getMessage() for record in failures] == [
+        "Library watcher failed to start",
+        "Library watcher failed to stop",
+    ]
+    assert "could not acquire lock" not in caplog.text
+
+
+def test_startup_skips_services_when_another_worker_holds_the_lock(monkeypatch, db, caplog):
+    import portalocker
+
+    services = _mock_background_services(monkeypatch)
+
+    def held_by_another_worker(*args):
+        raise portalocker.AlreadyLocked("held by another worker")
+
+    _run_app_startup_and_shutdown(monkeypatch, caplog, held_by_another_worker)
+
+    for start, stop in services.values():
+        start.assert_not_called()
+        stop.assert_not_called()
+    assert "could not acquire lock. Skipping singletons." in caplog.text
+
+
 def test_admin_diagnostics_page_exposes_support_snapshot_actions(admin_client):
     response = admin_client.get("/admin/diagnostics")
 

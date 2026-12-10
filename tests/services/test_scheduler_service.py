@@ -1,5 +1,8 @@
+import time
 from types import SimpleNamespace
 from unittest.mock import MagicMock
+
+from apscheduler.schedulers.background import BackgroundScheduler
 
 import app.services.scheduler as scheduler
 from app.models.setting import SystemSetting
@@ -125,7 +128,7 @@ def test_reschedule_jobs_removes_existing_and_skips_disabled(monkeypatch):
 
     svc._scheduler.remove_all_jobs.assert_called_once()
     calls = {call.kwargs["id"]: call.kwargs for call in svc._scheduler.add_job.call_args_list}
-    assert set(calls) == {"scan", "notification_checks"}
+    assert set(calls) == {"scan", "notification_checks", "interval_sync"}
     assert calls["scan"]["trigger"] == "daily-4"
     assert calls["scan"]["replace_existing"] is True
 
@@ -137,8 +140,8 @@ def test_reschedule_jobs_always_adds_daily_notification_checks(monkeypatch):
 
     svc.reschedule_jobs()
 
-    kwargs = svc._scheduler.add_job.call_args.kwargs
-    assert kwargs["id"] == "notification_checks"
+    calls = {call.kwargs["id"]: call.kwargs for call in svc._scheduler.add_job.call_args_list}
+    kwargs = calls["notification_checks"]
     assert kwargs["replace_existing"] is True
     assert str(kwargs["trigger"].fields[5]) == str(svc.NOTIFICATION_CHECKS_HOUR)
 
@@ -252,3 +255,94 @@ def test_run_scan_job_handles_empty_success_and_error(monkeypatch):
     db_with_libs.close.assert_called_once()
     db_error.close.assert_called_once()
     logger.error.assert_called_with("Scheduled Scan Failed: query failed")
+
+
+def test_reschedule_jobs_does_nothing_in_a_worker_not_running_the_scheduler():
+    # Only the worker holding the manager lock runs the scheduler. Elsewhere,
+    # jobs added to the stopped scheduler would wait for a start that never comes.
+    svc = _service()
+    svc._scheduler.running = False
+    svc._get_setting_value = MagicMock()
+
+    svc.reschedule_jobs()
+
+    svc._scheduler.remove_all_jobs.assert_not_called()
+    svc._scheduler.add_job.assert_not_called()
+    svc._get_setting_value.assert_not_called()
+
+
+def test_reschedule_jobs_adds_interval_sync_and_records_intervals(monkeypatch):
+    svc = _service()
+    monkeypatch.setattr(
+        scheduler.SchedulerService,
+        "_TASK_REGISTRY",
+        {"scan": {"func": "run_scan_job", "default_interval": "daily", "default_hour": 4, "description": "Library Scan"}},
+    )
+    svc._get_setting_value = MagicMock(return_value="weekly")
+
+    svc.reschedule_jobs()
+
+    calls = {call.kwargs["id"]: call for call in svc._scheduler.add_job.call_args_list}
+    sync = calls["interval_sync"]
+    assert sync.args[0] == svc.run_interval_sync_job
+    assert sync.kwargs["trigger"].interval.total_seconds() == svc.INTERVAL_SYNC_SECONDS
+    assert svc._scheduled_intervals == {"scan": "weekly"}
+
+
+def test_interval_sync_job_reschedules_only_when_an_interval_changed():
+    svc = _service()
+    svc._scheduled_intervals = {"scan": "daily"}
+    svc.reschedule_jobs = MagicMock()
+
+    svc._read_task_intervals = MagicMock(return_value={"scan": "daily"})
+    svc.run_interval_sync_job()
+    svc.reschedule_jobs.assert_not_called()
+
+    svc._read_task_intervals = MagicMock(return_value={"scan": "disabled"})
+    svc.run_interval_sync_job()
+    svc.reschedule_jobs.assert_called_once()
+
+
+def test_interval_sync_job_logs_failures(monkeypatch):
+    svc = _service()
+    svc._read_task_intervals = MagicMock(side_effect=RuntimeError("db broke"))
+    error = MagicMock()
+    monkeypatch.setattr(scheduler.logger, "error", error)
+
+    svc.run_interval_sync_job()
+
+    error.assert_called_once()
+
+
+def test_running_scheduler_picks_up_interval_changes_saved_by_other_workers(monkeypatch):
+    monkeypatch.setattr(
+        scheduler.SchedulerService,
+        "_TASK_REGISTRY",
+        {"scan": {"func": "run_scan_job", "default_interval": "daily", "default_hour": 4, "description": "Library Scan"}},
+    )
+    monkeypatch.setattr(scheduler.SchedulerService, "INTERVAL_SYNC_SECONDS", 0.1)
+    settings = {"system.task.scan.interval": "daily"}
+
+    svc = object.__new__(scheduler.SchedulerService)
+    svc._scheduler = BackgroundScheduler()
+    svc._get_setting_value = lambda key, default: settings.get(key, default)
+
+    def job_ids():
+        return {job.id for job in svc._scheduler.get_jobs()}
+
+    svc.start()
+    try:
+        assert "scan" in job_ids()
+
+        # Another worker disables the task. Its reschedule_jobs call can't reach
+        # this process, so only the interval sync can pick it up.
+        settings["system.task.scan.interval"] = "disabled"
+
+        deadline = time.monotonic() + 5
+        while "scan" in job_ids() and time.monotonic() < deadline:
+            time.sleep(0.05)
+
+        assert job_ids() == {"notification_checks", "interval_sync"}
+    finally:
+        svc.stop()
+

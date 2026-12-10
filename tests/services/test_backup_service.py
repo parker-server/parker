@@ -81,6 +81,7 @@ def test_create_backup_archives_database_and_removes_temp_copy(tmp_path, monkeyp
     assert result["filename"] == f"comics_backup_{result['timestamp']}.tar.gz"
     assert archive_path.exists()
     assert list(backup_dir.glob("*.db")) == []
+    assert [file.name for file in backup_dir.iterdir()] == [result["filename"]]
 
     restored_db_path = tmp_path / "restored.db"
     expected_member_name = f"comics_backup_{result['timestamp']}.db"
@@ -105,6 +106,58 @@ def test_create_backup_raises_when_database_file_is_missing(tmp_path, monkeypatc
 
     with pytest.raises(FileNotFoundError, match="Database not found"):
         BackupService.create_backup()
+
+
+def _use_backup_dir(tmp_path, monkeypatch):
+    db_path = tmp_path / "database" / "comics.db"
+    backup_dir = tmp_path / "backups"
+    _create_sqlite_db(db_path)
+    monkeypatch.setattr(backup_module.settings, "database_url", _sqlite_url(db_path))
+    monkeypatch.setattr(backup_module.settings, "backup_dir", backup_dir)
+    monkeypatch.setattr(backup_module, "get_system_setting", lambda key, default=None: 0)
+    return backup_dir
+
+
+def test_create_backup_leaves_no_files_when_compression_fails(tmp_path, monkeypatch):
+    backup_dir = _use_backup_dir(tmp_path, monkeypatch)
+
+    def fail_partway(tar, *args, **kwargs):
+        tar.fileobj.write(b"part of the archive")
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr(tarfile.TarFile, "add", fail_partway)
+
+    with pytest.raises(OSError, match="No space left"):
+        BackupService.create_backup()
+
+    # Before, the cut-off archive kept its .tar.gz name and looked like a usable backup.
+    assert list(backup_dir.iterdir()) == []
+
+
+def test_create_backup_removes_files_left_by_cut_off_backups(tmp_path, monkeypatch):
+    backup_dir = _use_backup_dir(tmp_path, monkeypatch)
+    backup_dir.mkdir()
+    two_hours_ago = time.time() - 2 * 3600
+    cut_off = [
+        backup_dir / "comics_backup_2026-01-01_04-00-00.db.partial",
+        backup_dir / "comics_backup_2026-01-01_04-00-00.db.partial-journal",
+        backup_dir / "comics_backup_2026-01-01_04-00-00.tar.gz.partial",
+    ]
+    kept = [
+        backup_dir / "comics_backup_2026-01-02_04-00-00.tar.gz.partial",  # another backup still writing
+        backup_dir / "comics_backup_2025-12-31_04-00-00.tar.gz",  # a finished backup
+        backup_dir / "comics_backup_2025-12-31_04-00-00.db",  # a backup someone extracted
+    ]
+    for file in cut_off + kept:
+        file.write_text("backup", encoding="utf-8")
+        os.utime(file, (two_hours_ago, two_hours_ago))
+    os.utime(kept[0])
+
+    result = BackupService.create_backup()
+
+    assert sorted(file.name for file in backup_dir.iterdir()) == sorted(
+        [result["filename"]] + [file.name for file in kept]
+    )
 
 
 def test_cleanup_old_backups_deletes_only_expired_backup_files(tmp_path, monkeypatch):
