@@ -2,7 +2,7 @@
 
 ## Status
 
-Planned. Not started. Written 2026-12-08, alongside the 0.1.52 fixes for the watcher and scheduler cross-worker bugs (#198, #199). Proposed to start after the async route conversion finishes (see [Rollout](#rollout)).
+Planned. Not started. Written 2026-12-08, alongside the 0.1.52 fixes for the watcher and scheduler cross-worker bugs (#198, #199). Proposed to start after the async route conversion finishes (see [Rollout](#rollout)). Decisions recorded 2026-12-09: the silent startup failure is fixed in 0.1.52, and decisions 2 and 5 are settled; 3 and 4 are still open (see [Decisions](#decisions)).
 
 ## Goal
 
@@ -29,7 +29,7 @@ Today every uvicorn worker races for `scheduler.lock` at startup, and the winner
 Other gains:
 
 - The worker that wins the lock no longer serves pages while running scans and thumbnail jobs, so 1 in 4 page requests stops competing with background work for the same Python process.
-- A failure starting a background service is visible instead of silent (see [Current Bug: Silent Startup Failure](#current-bug-silent-startup-failure)).
+- The heartbeat makes a stopped background process visible on the admin Jobs page, instead of only in the logs.
 - The startup code in `app/main.py` gets simpler: web workers have one job.
 
 ## Non-Goals
@@ -78,15 +78,17 @@ From a scan of `app/` on 2026-12-08:
 
 No other module calls into the three services, and nothing outside `main.py` checks for the manager lock.
 
-### Current bug: silent startup failure
+### Silent startup failure (fixed in 0.1.52)
 
-The manager block in `lifespan()` ends in a bare `except:` meant for "another worker holds the lock". It also catches any error raised while starting the services. If one fails, the worker logs "could not acquire lock", skips the remaining services, and keeps holding the lock, so no other worker takes over. Parker then runs with no watcher, job queue or scheduler, and the log points the wrong way. Before 0.1.52, a watched library folder that was missing at startup triggered exactly this. Phase 0 fixes it in either mode.
+Until 0.1.52, the manager block in `lifespan()` ended in a bare `except:` meant for "another worker holds the lock". It also caught any error raised while starting the services: the worker logged "could not acquire lock", skipped the remaining services and kept holding the lock, so Parker ran with no watcher, job queue or scheduler and the log pointed the wrong way. A watched library folder missing at startup triggered exactly this.
+
+0.1.52 catches only `portalocker.LockException`, and starts and stops each service in its own `try`, logging a failure as an error with its traceback. `start_services()` and `stop_services()` keep that behavior when they move to `app/background.py`.
 
 ## Design
 
 ### `app/background.py`
 
-- `start_services()` / `stop_services()`: everything the manager block does today, moved out of `main.py`. Each service starts in its own `try`, and a failure is logged at ERROR with its traceback, so one broken service doesn't stop the others.
+- `start_services()` / `stop_services()`: everything the manager block does today, moved out of `main.py`, keeping 0.1.52's per-service `try` so one broken service doesn't stop the others.
 - `main()` for `python -m app.background`:
   1. Set up logging the same way the web workers do, with "background" in the startup line.
   2. Take `scheduler.lock`. If it's held, log that another background process is running and exit with a distinct code, so a stray second copy can never run a second enrichment lane or scheduler.
@@ -101,13 +103,13 @@ The manager block in `lifespan()` ends in a bare `except:` meant for "another wo
 - Starts `python -m app.background`, then `python -m uvicorn app.main:app` with the given options, as child processes.
 - Sets `PARKER_BACKGROUND=external` for the uvicorn child, which tells web workers to skip lock election and not start any services.
 - On SIGTERM or SIGINT: forwards it to both children, waits up to 8 s (inside Docker's default 10 s stop timeout), then kills what's left.
-- If the background child exits unexpectedly: logs it and restarts it after 1, 2, 4, 8, 16 s. If it dies 5 times within 5 minutes, the launcher stops uvicorn and exits non-zero, so Docker's `restart: unless-stopped` restarts the container.
+- If the background child exits unexpectedly: logs it and restarts it after 1, 2, 4, 8, 16 s, while the web side keeps serving. If it dies 5 times within 5 minutes, the launcher stops uvicorn and exits non-zero, so Docker's `restart: unless-stopped` restarts the container. (Decision 2.)
 - If uvicorn exits: stops the background child and exits with uvicorn's exit code.
 
 ### Web workers
 
 - With `PARKER_BACKGROUND=external`: `lifespan()` does only the per-worker setup. No lock, no services.
-- Without it (plain `uvicorn app.main:app`, as some non-Docker installs may run it): today's embedded mode, with the lock election and `start_services()`. See [Decision 3](#decisions-needed).
+- Without it (plain `uvicorn app.main:app`): today's embedded mode, with the lock election and `start_services()`. How long it stays is [Decision 3](#decisions).
 
 ### Wake signal (Phase 2)
 
@@ -126,7 +128,7 @@ The manager block in `lifespan()` ends in a bare `except:` meant for "another wo
 
 ## Local Development and Tests
 
-- `.claude/launch.json` and the README switch to `python -m app.serve --reload --port 8123`. `--reload` is passed through to uvicorn only; restart the launcher to pick up changes to background code. Whether the launcher should also reload the background process is [Decision 4](#decisions-needed).
+- `.claude/launch.json` switches from `uvicorn app.main:app --port 8123` to `python -m app.serve --port 8123`, and the README documents `python -m app.serve`, with `--reload` for development. `--reload` reloads uvicorn, and whether it also restarts the background process is [Decision 4](#decisions).
 - Plain `uvicorn app.main:app --reload` keeps working in embedded mode while that mode exists.
 - `tests/conftest.py` already replaces the services' `start`/`stop` with mocks. Web tests won't need that once web workers stop starting services, but they keep it while embedded mode exists.
 - New tests:
@@ -139,7 +141,7 @@ The manager block in `lifespan()` ends in a bare `except:` meant for "another wo
 
 - **Windows signals.** Development is on Windows, where SIGTERM forwarding doesn't exist. The launcher has to start children in their own process group and send `CTRL_BREAK_EVENT`, and the background process has to treat it like SIGTERM. Test this early, in Phase 1.
 - **Shutdown time.** Stopping the job lanes waits up to 5 s per lane, plus the observer's join. Measure a real shutdown with a scan running; if it's close to 10 s, add `stop_grace_period: 20s` to `docker-compose.yml`.
-- **Direct-uvicorn installs.** Anything that starts Parker with `uvicorn app.main:app` instead of the image's entrypoint (the wiki's Getting Started, unRAID templates, custom compose `command:` overrides) would lose its background services if embedded mode were removed. Embedded mode stays until this is checked (Decision 3).
+- **Direct-uvicorn installs.** Anything that starts Parker with `uvicorn app.main:app` instead of the image's entrypoint (the wiki's Getting Started, unRAID templates, custom compose `command:` overrides) would lose its background services if embedded mode were removed. As of 2026-12-09 the wiki documents only Docker installs (`docker run` and Compose), and the README's Python setup is for development, so this is only a risk for setups that aren't documented. Embedded mode stays at least until Phase 3 (Decision 3).
 - **One more process.** Roughly one extra Python interpreter's memory. The web workers that no longer run services shrink a little.
 - **Overlap with the async conversion.** Phase 2 changes the same `refresh_watches()` lines in `api/libraries.py` that 0.1.53 converts. Do Phase 2 after the conversion batches merge.
 
@@ -149,20 +151,22 @@ One change per release, as with the async conversion. Proposed after 0.1.56 (the
 
 | Phase | Release | Change | Behavior change |
 | --- | --- | --- | --- |
-| 0 | 0.1.57 | Move manager startup and shutdown into `app/background.py`. Replace the bare `except:` with `portalocker.LockException`, and start each service in its own `try`. Add the heartbeat file and the admin Jobs warning. | Only the startup failure fix and the warning. Still embedded. |
-| 1 | 0.1.58 | Add `python -m app.background`, `python -m app.serve` and `PARKER_BACKGROUND=external`. `entrypoint.sh` uses the launcher only when `PARKER_PROCESS_MODE=separate`. | None by default. Soak by setting the variable on your own server. |
+| 0 | 0.1.57 | Move manager startup and shutdown into `app/background.py`. Add the heartbeat file and the admin Jobs warning. | Only the warning. Still embedded. |
+| 1 | 0.1.58 | Add `python -m app.background`, `python -m app.serve` and `PARKER_BACKGROUND=external`. `entrypoint.sh` uses the launcher only when `PARKER_PROCESS_MODE=separate`, and reads the worker count from `PARKER_WEB_WORKERS` (default 4) in both modes. | None by default. Soak by setting the variable on your own server. |
 | 2 | 0.1.59 | `entrypoint.sh` uses the launcher by default (`PARKER_PROCESS_MODE=embedded` opts out). Add the wake signal and replace the route calls. Update the README, the wiki and `launch.json`. | Docker installs run the separate process. |
 | 3 | Later | Depending on Decision 3: remove embedded mode, or keep it as the fallback for direct-uvicorn installs. | Depends on the decision |
 
-The silent startup failure fix in Phase 0 is small and independent. It could ship earlier as a bug fix if waiting until 0.1.57 is too long (Decision 1).
+The silent startup failure fix, first planned for Phase 0, shipped early in 0.1.52 (Decision 1).
 
-## Decisions Needed
+## Decisions
 
-1. **When to fix the silent startup failure.** With Phase 0 in 0.1.57, or earlier on its own? It's a few lines in `main.py` plus a test.
-2. **When the background process crashes repeatedly.** Restart it with backoff while the web side keeps serving (proposed), or exit the container on the first crash and let Docker restart everything?
-3. **Embedded mode long term.** Remove it after Phase 2 (simplest code, but direct-uvicorn installs must switch to `python -m app.serve`), or keep it as an automatic fallback when no launcher is used (two startup paths to maintain, both correct since 0.1.52)?
-4. **Reload in development.** Pass `--reload` to uvicorn only (proposed), or have the launcher also restart the background process when `app/` changes? `watchfiles` is already installed through `uvicorn[standard]`, so this needs no new dependency.
-5. **Web worker count.** Keep 4, or make it a `PARKER_WEB_WORKERS` variable now that the background process doesn't take one of them?
+1. **When to fix the silent startup failure.** Decided 2026-12-09: now, in 0.1.52, rather than with Phase 0.
+2. **When the background process crashes repeatedly.** Decided 2026-12-09: restart it with backoff while the web side keeps serving, and exit the container only after 5 crashes in 5 minutes.
+3. **Embedded mode long term.** Open. Removing it after Phase 2 means one startup path, but anyone starting Parker with plain `uvicorn` must switch to `python -m app.serve`. Keeping it as a fallback means two startup paths to maintain, both correct since 0.1.52.
+   Recommended: deprecate, then remove. In Phase 2, embedded mode logs a warning at startup that names `python -m app.serve`, and the release notes announce it. In Phase 3, a release or two later, remove it. After that, plain `uvicorn` starts only the web side, and the admin Jobs warning (no heartbeat) tells anyone affected what's wrong. Since only Docker installs are documented, this is unlikely to reach anyone, and the warning means it can't do so silently.
+4. **Reload in development.** Open. Recommended: the launcher's `--reload` restarts the background process too when a `.py` file under `app/` changes, using `watchfiles` (already installed through `uvicorn[standard]`).
+   Reloading uvicorn only would be a step back from today: with plain `uvicorn --reload`, embedded mode restarts the background services along with the web side, so edits to the scanner, thumbnailer, watcher, scheduler or job queue take effect straight away. With uvicorn-only reload, the background process would keep running the old code until the launcher is restarted by hand, and testing a scanner change would silently run the old scanner. The cost of reloading both is that a job running at the time is interrupted and marked failed at the next start, which is fine in development.
+5. **Web worker count.** Decided 2026-12-09: keep 4, but read it from a `PARKER_WEB_WORKERS` variable (default 4) in `entrypoint.sh`, added in Phase 1 and documented with the other Docker settings in the README.
 
 ## Follow-Ups
 
