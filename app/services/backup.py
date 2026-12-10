@@ -20,6 +20,14 @@ COMPACT_MIN_FREE_RATIO = 0.25
 COMPACT_MIN_FREE_BYTES = 50 * 1024 * 1024
 UNCOMPACTED_NOTE = "Parker works normally; SQLite reuses the unused space for new data."
 
+# A backup is written under names ending in this, and the archive only gets its
+# .tar.gz name once it is complete. A backup cut off partway (for example when
+# the container is stopped) then never leaves a file that looks usable.
+PARTIAL_SUFFIX = ".partial"
+# A backup takes seconds to minutes, so a partial file untouched this long was
+# left behind by a backup that was cut off.
+ABANDONED_PARTIAL_SECONDS = 60 * 60
+
 
 class BackupService:
 
@@ -39,37 +47,43 @@ class BackupService:
 
         backup_dir = settings.backup_dir
         backup_dir.mkdir(parents=True, exist_ok=True)
+        BackupService._remove_abandoned_partials(backup_dir)
 
         timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
         filename_base = f"comics_backup_{timestamp}"
 
-        temp_db_path = backup_dir / f"{filename_base}.db"
+        temp_db_path = backup_dir / f"{filename_base}.db{PARTIAL_SUFFIX}"
+        partial_archive_path = backup_dir / f"{filename_base}.tar.gz{PARTIAL_SUFFIX}"
         archive_path = backup_dir / f"{filename_base}.tar.gz"
 
-        # 2. Perform Hot Backup (Safe for WAL mode)
-        # We connect directly to the file to perform the low-level backup
-        src = sqlite3.connect(db_path)
-        dst = sqlite3.connect(str(temp_db_path))
-
         try:
-            with dst:
-                # Copies the database pages safely
-                src.backup(dst)
-        finally:
-            dst.close()
-            src.close()
+            # 2. Perform Hot Backup (Safe for WAL mode)
+            # We connect directly to the file to perform the low-level backup
+            src = sqlite3.connect(db_path)
+            dst = sqlite3.connect(str(temp_db_path))
 
-        # 3. Compress to Tar/Gzip
-        try:
-            with tarfile.open(archive_path, "w:gz") as tar:
+            try:
+                with dst:
+                    # Copies the database pages safely
+                    src.backup(dst)
+            finally:
+                dst.close()
+                src.close()
+
+            # 3. Compress to Tar/Gzip
+            with tarfile.open(partial_archive_path, "w:gz") as tar:
                 # Add the file to the archive with a clean name (no folders)
                 tar.add(temp_db_path, arcname=f"{filename_base}.db")
-        finally:
-            # 4. Cleanup the raw .db copy
-            if temp_db_path.exists():
-                os.remove(temp_db_path)
 
-        # 4. Enforce Retention Policy
+            # Only a complete archive gets the backup's real name
+            os.replace(partial_archive_path, archive_path)
+        finally:
+            # 4. Cleanup the raw .db copy, and the archive if it didn't finish
+            for partial_path in (temp_db_path, partial_archive_path):
+                if partial_path.exists():
+                    os.remove(partial_path)
+
+        # 5. Enforce Retention Policy
         BackupService.cleanup_old_backups(backup_dir)
 
         return {
@@ -111,6 +125,20 @@ class BackupService:
 
         if count > 0:
             logger.info(f"Cleaned up {count} old backup(s).")
+
+    @staticmethod
+    def _remove_abandoned_partials(backup_dir: Path):
+        """Delete files left behind by a backup that was cut off before it finished."""
+        cutoff_time = time.time() - ABANDONED_PARTIAL_SECONDS
+
+        # Also matches the journal SQLite keeps next to the copy while writing it
+        for file in backup_dir.glob(f"comics_backup_*{PARTIAL_SUFFIX}*"):
+            try:
+                if file.stat().st_mtime < cutoff_time:
+                    os.remove(file)
+                    logger.info(f"Deleted unfinished backup file: {file.name}")
+            except Exception as e:
+                logger.error(f"Failed to delete {file.name}: {e}")
 
     @staticmethod
     def compact_database_if_needed() -> dict:
