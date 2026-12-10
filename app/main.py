@@ -137,7 +137,12 @@ async def lifespan(app: FastAPI):
         # LOCK_EX = Exclusive, LOCK_NB = Non-Blocking
         portalocker.lock(lock_file, portalocker.LOCK_EX | portalocker.LOCK_NB)
         is_manager = True
+    except portalocker.LockException:
+        # Lock is held by another worker. Catch only this: anything else that
+        # fails during startup must be logged as the error it is.
+        logger.info(f"Worker {worker_pid} could not acquire lock. Skipping singletons.")
 
+    if is_manager:
         logger.info(f"Worker {worker_pid} acquired Manager Lock. Starting Watcher, Scan Manager & Scheduler...")
 
         build_commit = get_build_commit_hash()
@@ -161,24 +166,23 @@ async def lifespan(app: FastAPI):
         except Exception as exc:
             logger.warning("Database statistics refresh failed: %s", exc)
 
-        # START WATCHER
-        library_watcher.start()
-
-        # START SCAN QUEUE WORKER
-        scan_manager.start()
-
-        # START SCHEDULER
-        scheduler_service.start()
+        # Start the watcher, scan queue workers and scheduler one at a time, so
+        # one that fails to start doesn't keep the others from starting.
+        for service_name, start_service in (
+            ("Library watcher", library_watcher.start),
+            ("Scan manager", scan_manager.start),
+            ("Scheduler", scheduler_service.start),
+        ):
+            try:
+                start_service()
+            except Exception:
+                logger.exception(f"{service_name} failed to start")
 
         # Announce What's New after an upgrade and run the daily notification
         # checks once, in case the server was off when they were due. The update
         # check contacts GitHub, so this runs in the background to keep startup
         # fast on servers without internet access.
         threading.Thread(target=_run_startup_notifications, name="startup-notifications", daemon=True).start()
-
-    except:
-        # Lock is held by another worker.
-        logger.info(f"Worker {worker_pid} could not acquire lock. Skipping singletons.")
 
     yield
 
@@ -187,9 +191,15 @@ async def lifespan(app: FastAPI):
 
     if is_manager:
         logger.info(f"Worker {worker_pid} is Manager, also stopping services...")
-        library_watcher.stop()
-        scan_manager.stop()
-        scheduler_service.stop()
+        for service_name, stop_service in (
+            ("Library watcher", library_watcher.stop),
+            ("Scan manager", scan_manager.stop),
+            ("Scheduler", scheduler_service.stop),
+        ):
+            try:
+                stop_service()
+            except Exception:
+                logger.exception(f"{service_name} failed to stop")
 
         # Release lock
         try:
