@@ -207,6 +207,19 @@ python -m pip install -r requirements.txt -r requirements-dev.txt
 If behavior differs between machines, verify both are using a freshly created
 virtualenv from these pinned requirements.
 
+### Running Without Docker
+
+`start.bat` (Windows) and `start.sh` (macOS / Linux) set up and start Parker
+from a checkout of this repository. They need Python 3.10 or newer. Each run
+creates a `.venv` virtual environment if there isn't one, installs the
+dependencies, updates the database with `alembic upgrade head`, and starts
+Parker at `http://localhost:8000`.
+
+On the first run the script creates `.env` from `.env.example` with a new
+`SECRET_KEY`, then stops so you can set `INITIAL_ADMIN_PASSWORD` and
+`COMICS_PATH`. Run it again to start Parker. On Windows, double-click
+`start.bat` or run `.\start.bat`.
+
 ### Library Browser Root
 
 The admin folder browser is scoped to `COMICS_PATH`. Docker Compose sets this to

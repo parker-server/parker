@@ -56,7 +56,7 @@ def test_home_welcomes_admin_with_no_libraries(page, browser_server):
         setup = page.locator("[data-home-setup]")
         setup.get_by_role("heading", name="Welcome to Parker!").wait_for()
         assert setup.get_attribute("data-setup-state") == "no_libraries"
-        assert setup.get_by_role("link", name="Add your first Library").get_attribute("href").endswith("/admin/libraries")
+        assert setup.get_by_role("link", name="Add your first Library").get_attribute("href").endswith("/admin/libraries?add=1")
     finally:
         _set_superuser(browser_server, False)
 
@@ -154,3 +154,34 @@ def test_creating_a_library_offers_to_scan_it(page, browser_server, tmp_path, mo
                 session.commit()
         finally:
             session.close()
+
+
+def test_add_link_opens_the_dialog_and_names_the_library_from_its_folder(page, browser_server):
+    _set_superuser(browser_server, True)
+    try:
+        page.goto(f"{browser_server['base_url']}/admin/libraries?add=1", wait_until="networkidle")
+
+        page.get_by_role("heading", name="Add New Library").wait_for()
+        assert "add=1" not in page.url
+
+        path_input = page.get_by_placeholder("/comics/dc")
+        name_input = page.get_by_placeholder("e.g. DC Comics")
+        path_input.fill("/comics/Marvel Comics/")
+        path_input.dispatch_event("change")
+        assert name_input.input_value() == "Marvel Comics"
+
+        # Another folder replaces a filled-in name, but never one the admin typed.
+        path_input.fill(r"D:\Comics\Image")
+        path_input.dispatch_event("change")
+        assert name_input.input_value() == "Image"
+        name_input.fill("My Pulls")
+        path_input.fill("/comics/dc")
+        path_input.dispatch_event("change")
+        assert name_input.input_value() == "My Pulls"
+
+        reading_lists = page.get_by_text("Reading lists", exact=True)
+        assert not reading_lists.is_visible()
+        page.get_by_role("button", name="Advanced options").click()
+        reading_lists.wait_for()
+    finally:
+        _set_superuser(browser_server, False)
