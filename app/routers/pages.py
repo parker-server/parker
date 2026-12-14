@@ -11,6 +11,7 @@ from app.config import settings
 from app.core.settings_loader import get_cached_setting
 from app.core.templates import templates
 from app.core.themes import ACCENTS, THEMES, resolve_appearance
+from app.core.utils import get_route_map
 from app.models.comic import Comic, Volume
 from app.core.login_effects import get_active_effect
 from app.core.login_backgrounds import SOLID_COLORS, STATIC_COVERS
@@ -63,6 +64,12 @@ def home(request: Request, db: SessionDep, user: CurrentUser):
             "startup_notice": startup_notice,
             "upgrade_hint": upgrade_hint,
             "is_admin": is_admin,
+            # Admin API routes are left out of Home's route map, so admins get
+            # the scan path here for the setup steps. Readers get none.
+            "scan_path": (
+                get_route_map(request.app, with_admin_routes=True)["libraries"]["scan"]
+                if is_admin else None
+            ),
         },
     )
 

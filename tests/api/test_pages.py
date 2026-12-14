@@ -80,6 +80,7 @@ def test_home_page_shows_welcome_with_upgrade_hint_for_admin_when_storage_looks_
     assert "Welcome to Parker!" in body
     assert '"startupNotice": null' in body
     assert '"isAdmin": true' in body
+    assert '"scanPath": "/api/libraries/{library_id}/scan"' in body
     assert "Upgrading Parker?" in body
     assert "/admin/diagnostics" in body
 
@@ -93,6 +94,9 @@ def test_home_page_gives_readers_no_upgrade_hint_when_storage_looks_mismatched(a
     body = response.text
     assert '"upgradeHint": null' in body
     assert '"isAdmin": false' in body
+    # Admin API paths are not sent to readers.
+    assert '"scanPath": null' in body
+    assert "/scan" not in body
 
 
 def test_home_page_keeps_normal_onboarding_when_startup_state_is_healthy(admin_client, monkeypatch):

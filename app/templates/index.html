@@ -6,7 +6,7 @@
 {% from "partials/rail.html" import rail %}
 
 {% block content %}
-<div class="space-y-12" x-data='homePage({{ {"startupNotice": startup_notice, "upgradeHint": upgrade_hint, "isAdmin": is_admin}|tojson }})'>
+<div class="space-y-12" x-data='homePage({{ {"startupNotice": startup_notice, "upgradeHint": upgrade_hint, "isAdmin": is_admin, "scanPath": scan_path}|tojson }})'>
 
     <div x-show="showNormalHomeFeed" class="space-y-10 pb-12" x-cloak>
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-800 pb-4">
@@ -508,6 +508,7 @@ function homePage(bootstrap = {}) {
         startupNotice: bootstrap.startupNotice || null,
         upgradeHint: bootstrap.upgradeHint || null,
         isAdmin: !!bootstrap.isAdmin,
+        scanPath: bootstrap.scanPath || null,
         setup: {
             state: null,
             libraries: [],
@@ -652,8 +653,7 @@ function homePage(bootstrap = {}) {
             try {
                 const targets = this.setup.libraries.filter((lib) => !lib.last_scanned && !lib.is_scanning);
                 for (const lib of targets) {
-                    // libraries.scan is an admin route, so it isn't in Home's route map.
-                    const res = await fetch(window.parker.url(`/api/libraries/${lib.id}/scan`), { method: 'POST' });
+                    const res = await fetch(window.parker.url(this.scanPath.replace('{library_id}', lib.id)), { method: 'POST' });
                     if (!res.ok) throw new Error(`Failed to start scan: ${res.status}`);
                     const body = await res.json();
                     if (body.job_id) this.setup.jobIds.push(body.job_id);
