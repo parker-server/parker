@@ -467,6 +467,32 @@ def test_startup_logs_version_and_build_commit(monkeypatch, db, caplog):
     assert f"Parker v{settings.version} (commit: feedfac)" in caplog.text
 
 
+def test_startup_reports_a_missing_initial_admin_password_clearly(monkeypatch, caplog):
+    from unittest.mock import MagicMock
+
+    import pytest
+    from fastapi.testclient import TestClient
+
+    from app.services.admin_bootstrap import AdminBootstrapError
+
+    message = "Parker needs to create the first administrator account, but INITIAL_ADMIN_PASSWORD is not set."
+
+    def missing_password(db, *, app_settings):
+        raise AdminBootstrapError(message)
+
+    # Keep startup away from the real database.
+    monkeypatch.setattr("app.main.SessionLocal", MagicMock())
+    monkeypatch.setattr("app.main.ensure_initial_admin", missing_password)
+
+    # The error handler used to raise UnboundLocalError on `logger`, which hid this message.
+    with caplog.at_level("CRITICAL", logger="app"):
+        with pytest.raises(AdminBootstrapError, match="INITIAL_ADMIN_PASSWORD is not set"):
+            with TestClient(app):
+                pass
+
+    assert f"Admin bootstrap failed: {message}" in caplog.text
+
+
 def _run_app_startup_and_shutdown(monkeypatch, caplog, lock):
     from fastapi.testclient import TestClient
 
