@@ -6,7 +6,7 @@
 {% from "partials/rail.html" import rail %}
 
 {% block content %}
-<div class="space-y-12" x-data='homePage({{ {"startupNotice": startup_notice}|tojson }})'>
+<div class="space-y-12" x-data='homePage({{ {"startupNotice": startup_notice, "upgradeHint": upgrade_hint, "isAdmin": is_admin}|tojson }})'>
 
     <div x-show="showNormalHomeFeed" class="space-y-10 pb-12" x-cloak>
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-800 pb-4">
@@ -365,11 +365,6 @@
                             <p class="text-sm text-amber-100/70 mt-1" x-text="startupNotice.primary_action_summary || 'Inspect the active database path, counts, configured libraries, and comics probe before making any changes.'"></p>
                         </div>
                     </a>
-
-                    <div class="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm" x-show="startupNotice.status === 'storage_mismatch_suspected'">
-                        <a :href="window.parker.url('/admin')" class="text-gray-300 hover:text-white transition-colors">Back to Admin</a>
-                        <a :href="window.parker.url('/admin/libraries')" class="text-amber-200/55 hover:text-amber-200/80 transition-colors">Manage Libraries Anyway</a>
-                    </div>
                 </div>
 
                 <p class="text-xs text-amber-200/60 uppercase tracking-widest pt-4" x-show="!startupNotice.is_admin">Please contact your Parker administrator before changing anything.</p>
@@ -379,39 +374,120 @@
 
     <template x-if="!isLoading && !showStartupNotice && isLibraryEmpty">
 
-        <div class="max-w-4xl mx-auto py-12 px-6">
+        <div class="max-w-4xl mx-auto py-12 px-6" data-home-setup :data-setup-state="setup.state">
             <div class="bg-gray-800/50 border border-gray-700 rounded-2xl p-8 md:p-12 text-center space-y-8 shadow-2xl">
                 <div class="inline-flex items-center justify-center w-20 h-20 bg-blue-600/20 rounded-full mb-4">
                     <span class="text-5xl animate-bounce [animation-iteration-count:3]">P</span>
                 </div>
 
-                <div class="space-y-3">
-                    <h1 class="text-3xl md:text-4xl font-black text-white tracking-tight">Welcome to Parker!</h1>
+                <div x-show="!setup.state" class="flex justify-center py-4">
+                    <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
+                </div>
+
+                <div x-show="setup.state === 'no_libraries'" class="space-y-8">
+                    <div class="space-y-3">
+                        <h1 class="text-3xl md:text-4xl font-black text-white tracking-tight">Welcome to Parker!</h1>
+                        <p class="text-gray-400 text-lg max-w-xl mx-auto">
+                            Let's get your comics in. Start by adding a library: a folder of comics that Parker scans and keeps up to date.
+                        </p>
+                    </div>
+
+                    <div class="grid md:grid-cols-2 gap-6 text-left max-w-2xl mx-auto">
+                        <a :href="window.parker.url('/admin/libraries')" class="group p-6 bg-gray-900/50 border border-gray-700 rounded-xl hover:border-blue-500/50 transition-all">
+                            <div class="flex items-start gap-4">
+                                <div class="text-2xl">+</div>
+                                <div>
+                                    <h3 class="font-bold text-white group-hover:text-blue-400 transition-colors">Add your first Library</h3>
+                                    <p class="text-sm text-gray-500 mt-1">Pick the folder your comics are in. You'll scan it next.</p>
+                                </div>
+                            </div>
+                        </a>
+
+                        <a href="https://github.com/parker-server/parker/wiki/Getting-Started" target="_blank" class="group p-6 bg-gray-900/50 border border-gray-700 rounded-xl hover:border-blue-500/50 transition-all">
+                            <div class="flex items-start gap-4">
+                                <div class="text-2xl">?</div>
+                                <div>
+                                    <h3 class="font-bold text-white group-hover:text-blue-400 transition-colors">Read the Wiki</h3>
+                                    <p class="text-sm text-gray-500 mt-1">Learn about metadata, tagging, and server settings.</p>
+                                </div>
+                            </div>
+                        </a>
+                    </div>
+
+                    <template x-if="upgradeHint">
+                        <div class="max-w-2xl mx-auto rounded-xl border border-amber-500/30 bg-amber-950/20 px-5 py-4 text-left text-sm" data-home-upgrade-hint>
+                            <p class="font-semibold text-amber-100" x-text="upgradeHint.title"></p>
+                            <p class="mt-1 text-amber-100/70" x-text="upgradeHint.summary"></p>
+                            <a :href="window.parker.url(upgradeHint.url)" class="mt-2 inline-block font-semibold text-amber-200 hover:text-amber-100 transition-colors">Open Diagnostics</a>
+                        </div>
+                    </template>
+                </div>
+
+                <div x-show="setup.state === 'not_scanned'" class="space-y-6">
+                    <div class="space-y-3">
+                        <h1 class="text-3xl md:text-4xl font-black text-white tracking-tight">Ready to scan</h1>
+                        <p class="text-gray-400 text-lg max-w-xl mx-auto">
+                            Parker hasn't looked inside <span class="text-white" x-text="setupUnscannedNames"></span> yet.
+                            Scanning reads each comic's details and cover. A large collection can take a while, and you can keep using Parker while it runs.
+                        </p>
+                    </div>
+                    <div class="flex flex-wrap items-center justify-center gap-x-6 gap-y-3">
+                        <button
+                            type="button"
+                            x-on:click="startSetupScan()"
+                            :disabled="setup.starting"
+                            class="rounded-lg bg-blue-600 px-6 py-3 font-bold text-white shadow-lg transition-colors hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            <span x-text="setup.starting ? 'Starting...' : 'Scan now'"></span>
+                        </button>
+                        <a :href="window.parker.url('/admin/libraries')" class="text-sm text-gray-400 hover:text-white transition-colors">Manage libraries</a>
+                    </div>
+                    <p x-show="setup.error" class="text-sm text-red-300" x-text="setup.error"></p>
+                </div>
+
+                <div x-show="setup.state === 'scanning'" class="space-y-6">
+                    <div class="space-y-3">
+                        <h1 class="text-3xl md:text-4xl font-black text-white tracking-tight">Scanning your comics...</h1>
+                        <p class="text-gray-400 text-lg max-w-xl mx-auto">
+                            Your comics will appear here when the scan finishes. You can leave this page; the scan keeps running.
+                        </p>
+                    </div>
+                    <div class="flex items-center justify-center gap-3 text-sm text-gray-300">
+                        <div class="animate-spin rounded-full h-5 w-5 border-b-2 border-blue-500"></div>
+                        <span x-text="setupComicCount() > 0 ? `${setupComicCount().toLocaleString()} comics found so far` : 'Looking for comics...'"></span>
+                    </div>
+                    <a x-show="isAdmin" :href="window.parker.url('/admin/jobs')" class="inline-block text-sm text-gray-400 hover:text-white transition-colors">View scan progress</a>
+                </div>
+
+                <div x-show="setup.state === 'no_comics'" class="space-y-6">
+                    <div class="space-y-3">
+                        <h1 class="text-3xl md:text-4xl font-black text-white tracking-tight">No comics found</h1>
+                        <p class="text-gray-400 text-lg max-w-xl mx-auto">The scan finished, but Parker didn't find any comics in:</p>
+                    </div>
+                    <ul class="max-w-xl mx-auto space-y-1 text-left">
+                        <template x-for="path in setupLibraryPaths" :key="path">
+                            <li class="truncate rounded-lg bg-gray-900/60 px-3 py-2 font-mono text-sm text-gray-200" x-text="path"></li>
+                        </template>
+                    </ul>
+                    <p class="text-sm text-gray-400 max-w-xl mx-auto">
+                        Parker reads .cbz and .cbr files, including ones in subfolders. Check that the folder has comics in it and that Parker can read it.
+                        In Docker, use the folder's path inside the container, such as /comics.
+                    </p>
+                    <a :href="window.parker.url('/admin/libraries')" class="inline-block rounded-lg bg-blue-600 px-6 py-3 font-bold text-white shadow-lg transition-colors hover:bg-blue-500">Manage libraries</a>
+                </div>
+
+                <div x-show="setup.state === 'no_access'" class="space-y-3">
+                    <h1 class="text-3xl md:text-4xl font-black text-white tracking-tight">No libraries yet</h1>
                     <p class="text-gray-400 text-lg max-w-xl mx-auto">
-                        Your library is currently empty. Let's get your collection organized and ready to read.
+                        Your Parker administrator hasn't shared any libraries with you yet. Once they do, your comics will appear here.
                     </p>
                 </div>
 
-                <div class="grid md:grid-cols-2 gap-6 text-left max-w-2xl mx-auto">
-                    <a :href="window.parker.url('/admin/libraries')" class="group p-6 bg-gray-900/50 border border-gray-700 rounded-xl hover:border-blue-500/50 transition-all">
-                        <div class="flex items-start gap-4">
-                            <div class="text-2xl">+</div>
-                            <div>
-                                <h3 class="font-bold text-white group-hover:text-blue-400 transition-colors">Add your first Library</h3>
-                                <p class="text-sm text-gray-500 mt-1">Connect your comic folders to start scanning.</p>
-                            </div>
-                        </div>
-                    </a>
-
-                    <a href="https://github.com/parker-server/parker/wiki/Getting-Started" target="_blank" class="group p-6 bg-gray-900/50 border border-gray-700 rounded-xl hover:border-blue-500/50 transition-all">
-                        <div class="flex items-start gap-4">
-                            <div class="text-2xl">?</div>
-                            <div>
-                                <h3 class="font-bold text-white group-hover:text-blue-400 transition-colors">Read the Wiki</h3>
-                                <p class="text-sm text-gray-500 mt-1">Learn about metadata, tagging, and server settings.</p>
-                            </div>
-                        </div>
-                    </a>
+                <div x-show="setup.state === 'nothing_to_show'" class="space-y-3">
+                    <h1 class="text-3xl md:text-4xl font-black text-white tracking-tight">Nothing to read yet</h1>
+                    <p class="text-gray-400 text-lg max-w-xl mx-auto">
+                        There's nothing here yet. Check back once comics have been added.
+                    </p>
                 </div>
 
                 <p class="text-xs text-gray-600 uppercase tracking-widest pt-4">Happy Reading!</p>
@@ -430,6 +506,16 @@
 function homePage(bootstrap = {}) {
     return {
         startupNotice: bootstrap.startupNotice || null,
+        upgradeHint: bootstrap.upgradeHint || null,
+        isAdmin: !!bootstrap.isAdmin,
+        setup: {
+            state: null,
+            libraries: [],
+            jobIds: [],
+            starting: false,
+            error: '',
+        },
+        setupPollTimer: null,
         recentSeries: [],
         updatedSeries: [],
         starredSeries: [],
@@ -509,7 +595,112 @@ function homePage(bootstrap = {}) {
                 return;
             }
 
+            this.$watch('isLibraryEmpty', (empty) => {
+                if (empty && !this.setup.state) this.loadSetupState();
+            });
             this.loadLayout();
+        },
+
+        get setupUnscannedNames() {
+            return this.setup.libraries
+                .filter((lib) => !lib.last_scanned)
+                .map((lib) => lib.name)
+                .join(', ');
+        },
+
+        get setupLibraryPaths() {
+            return this.setup.libraries.flatMap((lib) =>
+                (lib.roots || []).filter((root) => root.is_active).map((root) => root.path)
+            );
+        },
+
+        setupComicCount() {
+            return this.setup.libraries.reduce((total, lib) => total + Number(lib.stats?.issues || 0), 0);
+        },
+
+        setupStateFor(libraries) {
+            if (libraries.length === 0) return this.isAdmin ? 'no_libraries' : 'no_access';
+            if (libraries.some((lib) => lib.is_scanning)) return 'scanning';
+            if (!this.isAdmin) return 'nothing_to_show';
+            if (libraries.some((lib) => !lib.last_scanned)) return 'not_scanned';
+            if (this.setupComicCount() === 0) return 'no_comics';
+            return 'nothing_to_show';
+        },
+
+        async fetchSetupLibraries() {
+            const res = await fetch(window.parker.route('libraries.list'));
+            if (!res.ok) throw new Error(`Failed to load libraries: ${res.status}`);
+            return await res.json();
+        },
+
+        async loadSetupState() {
+            try {
+                this.setup.libraries = await this.fetchSetupLibraries();
+                this.setup.state = this.setupStateFor(this.setup.libraries);
+            } catch (e) {
+                console.error(e);
+                this.setup.state = this.isAdmin ? 'no_libraries' : 'nothing_to_show';
+            }
+
+            if (this.setup.state === 'scanning') this.scheduleSetupPoll();
+        },
+
+        async startSetupScan() {
+            this.setup.starting = true;
+            this.setup.error = '';
+
+            try {
+                const targets = this.setup.libraries.filter((lib) => !lib.last_scanned && !lib.is_scanning);
+                for (const lib of targets) {
+                    // libraries.scan is an admin route, so it isn't in Home's route map.
+                    const res = await fetch(window.parker.url(`/api/libraries/${lib.id}/scan`), { method: 'POST' });
+                    if (!res.ok) throw new Error(`Failed to start scan: ${res.status}`);
+                    const body = await res.json();
+                    if (body.job_id) this.setup.jobIds.push(body.job_id);
+                }
+                this.setup.state = 'scanning';
+                this.scheduleSetupPoll();
+            } catch (e) {
+                console.error(e);
+                this.setup.error = "Parker couldn't start the scan. Try again from Admin > Libraries.";
+            } finally {
+                this.setup.starting = false;
+            }
+        },
+
+        scheduleSetupPoll() {
+            clearTimeout(this.setupPollTimer);
+            this.setupPollTimer = setTimeout(() => this.pollSetupScan(), 4000);
+        },
+
+        async setupJobsActive() {
+            if (!this.isAdmin || this.setup.jobIds.length === 0) return false;
+
+            const statuses = await Promise.all(this.setup.jobIds.map(async (jobId) => {
+                const res = await fetch(window.parker.route('jobs.status', { job_id: jobId }));
+                if (!res.ok) return null;
+                return (await res.json()).status;
+            }));
+            this.setup.jobIds = this.setup.jobIds.filter((_, index) => ['pending', 'running'].includes(statuses[index]));
+            return this.setup.jobIds.length > 0;
+        },
+
+        async pollSetupScan() {
+            try {
+                this.setup.libraries = await this.fetchSetupLibraries();
+                const jobsActive = await this.setupJobsActive();
+                if (jobsActive || this.setup.libraries.some((lib) => lib.is_scanning)) {
+                    this.scheduleSetupPoll();
+                    return;
+                }
+            } catch (e) {
+                console.error(e);
+                this.scheduleSetupPoll();
+                return;
+            }
+
+            // The scan is done: reload so Home shows the new comics, or the next setup step.
+            window.location.reload();
         },
 
         defaultLayoutRails() {

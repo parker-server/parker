@@ -1099,6 +1099,7 @@ function libraryManager() {
                 return;
             }
 
+            const isCreating = !this.isEditing;
             const method = this.isEditing ? 'PATCH' : 'POST';
             const url = this.isEditing ? window.parker.route('libraries.update', { library_id: this.form.id })
                 : window.parker.route('libraries.create');
@@ -1122,7 +1123,7 @@ function libraryManager() {
                 if (res.ok) {
                     const body = await res.json();
                     this.showModal = false;
-                    this.loadLibraries();
+                    await this.loadLibraries();
                     this.form = {
                         id: null,
                         name: '',
@@ -1148,6 +1149,10 @@ function libraryManager() {
                         );
                     } else if (rehydration) {
                         window.parker.showToast("Metadata restored from cached scan data.", "info");
+                    }
+
+                    if (isCreating && body?.id) {
+                        await this.offerFirstScan(body);
                     }
                 } else {
                     const err = await res.json();
@@ -1211,6 +1216,17 @@ function libraryManager() {
             if (shown < total) return `Showing ${shown.toLocaleString()} of ${total.toLocaleString()}`;
 
             return `Showing ${shown.toLocaleString()} ${shown === 1 ? 'file' : 'files'}`;
+        },
+
+        async offerFirstScan(library) {
+            const scanNow = await window.parker.dialog.confirm(
+                'Scan New Library?',
+                `Parker hasn't looked inside "${library.name}" yet. Scan it now to add its comics? A large collection can take a while, and you can keep using Parker while it runs.`,
+                { isDestructive: false, confirmText: 'Scan Now', cancelText: 'Later' }
+            );
+            if (!scanNow) return;
+
+            await this.startScan(this.libraries.find((lib) => lib.id === library.id) || library, false);
         },
 
         async confirmRelocation() {

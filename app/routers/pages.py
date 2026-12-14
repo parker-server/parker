@@ -19,6 +19,7 @@ from app.services.problem_reports import problem_reports_enabled, user_can_repor
 from app.services.settings_service import SettingsService
 from app.services.startup_diagnostics import (
     build_home_startup_notice,
+    build_home_upgrade_hint,
     collect_startup_diagnostics,
 )
 
@@ -38,27 +39,31 @@ def _shuffled_login_static_cover_urls(base_url: str) -> list[str]:
 @router.get("/", response_class=HTMLResponse, name="home")
 def home(request: Request, db: SessionDep, user: CurrentUser):
     """Home page - Library browser"""
+    is_admin = bool(user.is_superuser)
     startup_notice = None
+    upgrade_hint = None
 
     try:
         diagnostics = collect_startup_diagnostics(
             db,
             database_url=settings.database_url,
-            include_security_checks=bool(user.is_superuser),
+            include_security_checks=is_admin,
         )
     except Exception:
         diagnostics = None
 
     if diagnostics is not None:
-        startup_notice = build_home_startup_notice(
-            diagnostics,
-            is_admin=bool(user.is_superuser),
-        )
+        startup_notice = build_home_startup_notice(diagnostics, is_admin=is_admin)
+        upgrade_hint = build_home_upgrade_hint(diagnostics, is_admin=is_admin)
 
     return templates.TemplateResponse(
         request=request,
         name="index.html",
-        context={"startup_notice": startup_notice},
+        context={
+            "startup_notice": startup_notice,
+            "upgrade_hint": upgrade_hint,
+            "is_admin": is_admin,
+        },
     )
 
 

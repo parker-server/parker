@@ -58,27 +58,41 @@ def _render_login_full(**context):
     return templates.env.get_template("login_full.html").render(**template_context)
 
 
-def test_home_page_shows_storage_warning_for_admin_when_startup_looks_suspicious(admin_client, monkeypatch):
-    monkeypatch.setattr(
-        "app.routers.pages.collect_startup_diagnostics",
-        lambda db, database_url, **kwargs: {
-            "status": "storage_mismatch_suspected",
-            "status_title": "Storage Mismatch Suspected",
-            "status_summary": "Parker can see comics but the database has no libraries configured.",
-            "recommended_actions": ["Verify the active storage directory"],
-        },
-    )
+def _storage_mismatch_diagnostics(db, database_url, **kwargs):
+    return {
+        "status": "storage_mismatch_suspected",
+        "status_title": "Storage Mismatch Suspected",
+        "status_summary": "Parker can see comics but the database has no libraries configured.",
+        "recommended_actions": ["Verify the active storage directory"],
+        "comics_root": {"path": "/comics", "path_display": "/comics"},
+    }
+
+
+def test_home_page_shows_welcome_with_upgrade_hint_for_admin_when_storage_looks_mismatched(admin_client, monkeypatch):
+    # This is also what a brand new Docker install with comics mounted looks like,
+    # so the welcome screen stays and the upgrade case gets a hint instead.
+    monkeypatch.setattr("app.routers.pages.collect_startup_diagnostics", _storage_mismatch_diagnostics)
 
     response = admin_client.get("/")
 
     assert response.status_code == 200
     body = response.text
-    assert "Storage Mismatch Suspected" in body
-    assert "Open Diagnostics" in body
-    assert "Back to Admin" in body
-    assert "Manage Libraries Anyway" in body
-    assert "storage_mismatch_suspected" in body
-    assert 'data-lucide-icon="triangle-alert"' in body
+    assert "Welcome to Parker!" in body
+    assert '"startupNotice": null' in body
+    assert '"isAdmin": true' in body
+    assert "Upgrading Parker?" in body
+    assert "/admin/diagnostics" in body
+
+
+def test_home_page_gives_readers_no_upgrade_hint_when_storage_looks_mismatched(auth_client, monkeypatch):
+    monkeypatch.setattr("app.routers.pages.collect_startup_diagnostics", _storage_mismatch_diagnostics)
+
+    response = auth_client.get("/")
+
+    assert response.status_code == 200
+    body = response.text
+    assert '"upgradeHint": null' in body
+    assert '"isAdmin": false' in body
 
 
 def test_home_page_keeps_normal_onboarding_when_startup_state_is_healthy(admin_client, monkeypatch):
@@ -97,7 +111,8 @@ def test_home_page_keeps_normal_onboarding_when_startup_state_is_healthy(admin_c
     assert response.status_code == 200
     body = response.text
     assert "Welcome to Parker!" in body
-    assert '{"startupNotice": null}' in body
+    assert '"startupNotice": null' in body
+    assert '"upgradeHint": null' in body
 
 
 def test_home_page_uses_lucide_rail_heading_icons(auth_client):
