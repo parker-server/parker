@@ -107,7 +107,9 @@ async def lifespan(app: FastAPI):
             ensure_initial_admin(db, app_settings=settings)
         SettingsService(db).initialize_defaults()
     except AdminBootstrapError as exc:
-        logger.critical("Admin bootstrap failed: %s", exc)
+        # `logger` is reassigned further down this function, which makes it a
+        # local name here, so fetch the module logger directly.
+        logging.getLogger(__name__).critical("Admin bootstrap failed: %s", exc)
         raise
     finally:
         db.close()

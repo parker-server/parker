@@ -16,6 +16,7 @@ from app.services.startup_diagnostics import (
     STARTUP_STATUS_HEALTHY,
     STARTUP_STATUS_STORAGE_MISMATCH,
     build_home_startup_notice,
+    build_home_upgrade_hint,
     build_support_snapshot,
     collect_startup_diagnostics,
     log_startup_diagnostics,
@@ -140,6 +141,9 @@ def test_collect_startup_diagnostics_classifies_storage_mismatch(db, tmp_path):
     assert diagnostics["status"] == STARTUP_STATUS_STORAGE_MISMATCH
     assert diagnostics["is_suspicious"] is True
     assert diagnostics["recommended_actions"]
+    # The same state is what a brand new Docker install looks like.
+    assert "brand new install" in diagnostics["status_summary"]
+    assert diagnostics["recommended_actions"][0].startswith("If this is a brand new server")
     assert diagnostics["runtime"]["mode"] == RUNTIME_MODE_LOCAL
     assert diagnostics["database"]["size_display"] == "432 B"
 
@@ -241,7 +245,9 @@ def test_collect_startup_diagnostics_includes_privacy_safe_recent_jobs(db, tmp_p
     assert "Secret #1.cbz" not in serialized_job
 
 
-def test_build_home_startup_notice_returns_admin_notice_for_storage_mismatch():
+def test_build_home_startup_notice_does_not_block_home_for_storage_mismatch():
+    # A fresh Docker install with comics mounted looks exactly like a storage
+    # mismatch, so Home must keep showing the welcome screen.
     diagnostics = {
         "status": STARTUP_STATUS_STORAGE_MISMATCH,
         "status_title": "Storage Mismatch Suspected",
@@ -249,11 +255,28 @@ def test_build_home_startup_notice_returns_admin_notice_for_storage_mismatch():
         "recommended_actions": ["Check storage"],
     }
 
-    notice = build_home_startup_notice(diagnostics, is_admin=True)
+    assert build_home_startup_notice(diagnostics, is_admin=True) is None
+    assert build_home_startup_notice(diagnostics, is_admin=False) is None
 
-    assert notice is not None
-    assert notice["diagnostics_url"] == "/admin/diagnostics"
-    assert notice["is_admin"] is True
+
+def test_build_home_upgrade_hint_points_admins_at_diagnostics_for_storage_mismatch():
+    diagnostics = {
+        "status": STARTUP_STATUS_STORAGE_MISMATCH,
+        "comics_root": {"path": "/comics", "path_display": "/comics"},
+    }
+
+    hint = build_home_upgrade_hint(diagnostics, is_admin=True)
+
+    assert hint is not None
+    assert hint["url"] == "/admin/diagnostics"
+    assert "/comics" in hint["summary"]
+    assert "expected on a new install" in hint["summary"]
+    assert build_home_upgrade_hint(diagnostics, is_admin=False) is None
+
+
+def test_build_home_upgrade_hint_ignores_other_states():
+    for status in (STARTUP_STATUS_HEALTHY, "fresh_install", "empty_database"):
+        assert build_home_upgrade_hint({"status": status}, is_admin=True) is None
 
 
 def test_build_home_startup_notice_ignores_healthy_state():
