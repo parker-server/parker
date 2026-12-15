@@ -1,51 +1,61 @@
 #!/bin/bash
 
-# Parker Startup Script
+# Parker startup script for running without Docker.
+# Sets up a virtual environment, installs dependencies, creates .env on the
+# first run, updates the database and starts the server.
 
-echo "🚀 Starting Parker Server..."
+set -e
+cd "$(dirname "$0")"
+
+echo "Starting Parker..."
 echo ""
 
-# Check if Python is installed
 if ! command -v python3 &> /dev/null; then
-    echo "❌ Python 3 is not installed. Please install Python 3.8 or higher."
+    echo "Python 3 is not installed. Please install Python 3.10 or newer."
     exit 1
 fi
 
-# Check if virtual environment exists
-if [ ! -d "venv" ]; then
-    echo "📦 Creating virtual environment..."
-    python3 -m venv venv
+if ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 10))'; then
+    echo "Parker needs Python 3.10 or newer. Found $(python3 --version)."
+    exit 1
 fi
 
-# Activate virtual environment
-echo "🔧 Activating virtual environment..."
-source venv/bin/activate
-
-# Check if requirements are installed
-if [ ! -f "venv/installed" ]; then
-    echo "📥 Installing dependencies..."
-    pip install -r requirements.txt
-    touch venv/installed
+# Older versions of this script used venv/, so keep using it if it's there.
+VENV=".venv"
+if [ ! -d ".venv" ] && [ -d "venv" ]; then
+    VENV="venv"
 fi
 
-# Check if .env exists
+if [ ! -d "$VENV" ]; then
+    echo "Creating virtual environment in $VENV..."
+    python3 -m venv "$VENV"
+fi
+PY="$VENV/bin/python"
+
+echo "Installing dependencies..."
+"$PY" -m pip install --quiet --upgrade pip
+"$PY" -m pip install --quiet -r requirements.txt
+
 if [ ! -f ".env" ]; then
-    echo "⚙️  Creating .env file from template..."
     cp .env.example .env
-    echo "⚠️  Please edit .env file with your settings!"
+    "$PY" -c "import re, secrets, pathlib; p = pathlib.Path('.env'); p.write_text(re.sub(r'(?m)^SECRET_KEY=.*$', 'SECRET_KEY=' + secrets.token_hex(32), p.read_text()))"
+    echo ""
+    echo "Created .env with a new SECRET_KEY."
+    echo "Before starting Parker, open .env and set:"
+    echo "  INITIAL_ADMIN_PASSWORD  password for the first admin account (at least 8 characters)"
+    echo "  COMICS_PATH             the folder that holds your comics"
+    echo "Then run this script again."
+    exit 0
 fi
 
-# Create necessary directories
 mkdir -p storage/database storage/cache storage/cover storage/avatars storage/logs
 
+echo "Updating the database..."
+"$PY" -m alembic upgrade head
+
 echo ""
-echo "✅ Setup complete!"
-echo ""
-echo "🌐 Starting server at http://localhost:8000"
-echo "📚 API docs at http://localhost:8000/docs"
-echo ""
+echo "Parker is starting at http://localhost:8000"
 echo "Press Ctrl+C to stop the server"
 echo ""
 
-# Start the server
-python3 main.py
+exec "$PY" -m uvicorn app.main:app --host 0.0.0.0 --port 8000

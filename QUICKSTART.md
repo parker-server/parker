@@ -110,19 +110,19 @@ Once the container is running, access the web UI at http://localhost:8000, or th
 
 Admin Account: log in with the bootstrap username and password you configured before first startup.
 
-Once logged in, navigate to the administration area at `/admin`, such as `http://localhost:8000/admin`.
-
-Click the 'Libraries' card and click the `Add Library` button.
+Once logged in, the Home page welcomes you and walks you through setup. Click `Add your first Library` to open the Add Library dialog, or go to `/admin` (such as `http://localhost:8000/admin`) and open the 'Libraries' card, then click the `Add Library` button.
 
 Use `Browse` to select a folder under the configured `COMICS_PATH` root. For the Docker examples above, that root is `/comics`.
 
 If entering a path manually, use the path inside the container, such as `/comics` or `/comics/DC`, not the host path from the left side of the Docker volume mapping.
 
+Parker fills in the library's name from the folder you pick; change it if you like. The `Advanced options` section chooses which reading lists, collections and story arcs Parker builds from each comic's ComicInfo.xml. Most people leave them on.
+
 Click the `Create Library` button which will save the library.
 
-You will see a row on the page representing your new library.  Click the `Scan` button and confirm to kick off your initial scan.
+Parker then asks whether to scan the new library. Click `Scan Now` to kick off your initial scan, or choose `Later` and use the library's `Scan` button when you're ready. Home also offers a `Scan now` button for libraries that have never been scanned.
 
-The page will poll for the job to know when it's complete.  You can also review jobs on the 'Scan Jobs' card from the admin home.
+The page will poll for the job to know when it's complete, and Home shows how many comics have been found so far. You can also review jobs on the 'Scan Jobs' card from the admin home. If a scan finds no comics, Home lists the folders it checked.
 
 
 ### Building from source

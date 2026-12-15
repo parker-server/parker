@@ -58,27 +58,46 @@ def _render_login_full(**context):
     return templates.env.get_template("login_full.html").render(**template_context)
 
 
-def test_home_page_shows_storage_warning_for_admin_when_startup_looks_suspicious(admin_client, monkeypatch):
-    monkeypatch.setattr(
-        "app.routers.pages.collect_startup_diagnostics",
-        lambda db, database_url, **kwargs: {
-            "status": "storage_mismatch_suspected",
-            "status_title": "Storage Mismatch Suspected",
-            "status_summary": "Parker can see comics but the database has no libraries configured.",
-            "recommended_actions": ["Verify the active storage directory"],
-        },
-    )
+def _storage_mismatch_diagnostics(db, database_url, **kwargs):
+    return {
+        "status": "storage_mismatch_suspected",
+        "status_title": "Storage Mismatch Suspected",
+        "status_summary": "Parker can see comics but the database has no libraries configured.",
+        "recommended_actions": ["Verify the active storage directory"],
+        "comics_root": {"path": "/comics", "path_display": "/comics"},
+    }
+
+
+def test_home_page_shows_welcome_with_upgrade_hint_for_admin_when_storage_looks_mismatched(admin_client, monkeypatch):
+    # This is also what a brand new Docker install with comics mounted looks like,
+    # so the welcome screen stays and the upgrade case gets a hint instead.
+    monkeypatch.setattr("app.routers.pages.collect_startup_diagnostics", _storage_mismatch_diagnostics)
 
     response = admin_client.get("/")
 
     assert response.status_code == 200
     body = response.text
-    assert "Storage Mismatch Suspected" in body
-    assert "Open Diagnostics" in body
-    assert "Back to Admin" in body
-    assert "Manage Libraries Anyway" in body
-    assert "storage_mismatch_suspected" in body
-    assert 'data-lucide-icon="triangle-alert"' in body
+    assert "Welcome to Parker!" in body
+    assert "/admin/libraries?add=1" in body
+    assert '"startupNotice": null' in body
+    assert '"isAdmin": true' in body
+    assert '"scanPath": "/api/libraries/{library_id}/scan"' in body
+    assert "Upgrading Parker?" in body
+    assert "/admin/diagnostics" in body
+
+
+def test_home_page_gives_readers_no_upgrade_hint_when_storage_looks_mismatched(auth_client, monkeypatch):
+    monkeypatch.setattr("app.routers.pages.collect_startup_diagnostics", _storage_mismatch_diagnostics)
+
+    response = auth_client.get("/")
+
+    assert response.status_code == 200
+    body = response.text
+    assert '"upgradeHint": null' in body
+    assert '"isAdmin": false' in body
+    # Admin API paths are not sent to readers.
+    assert '"scanPath": null' in body
+    assert "/scan" not in body
 
 
 def test_home_page_keeps_normal_onboarding_when_startup_state_is_healthy(admin_client, monkeypatch):
@@ -97,7 +116,8 @@ def test_home_page_keeps_normal_onboarding_when_startup_state_is_healthy(admin_c
     assert response.status_code == 200
     body = response.text
     assert "Welcome to Parker!" in body
-    assert '{"startupNotice": null}' in body
+    assert '"startupNotice": null' in body
+    assert '"upgradeHint": null' in body
 
 
 def test_home_page_uses_lucide_rail_heading_icons(auth_client):
@@ -450,6 +470,32 @@ def test_startup_logs_version_and_build_commit(monkeypatch, db, caplog):
         app.state.skip_admin_bootstrap = False
 
     assert f"Parker v{settings.version} (commit: feedfac)" in caplog.text
+
+
+def test_startup_reports_a_missing_initial_admin_password_clearly(monkeypatch, caplog):
+    from unittest.mock import MagicMock
+
+    import pytest
+    from fastapi.testclient import TestClient
+
+    from app.services.admin_bootstrap import AdminBootstrapError
+
+    message = "Parker needs to create the first administrator account, but INITIAL_ADMIN_PASSWORD is not set."
+
+    def missing_password(db, *, app_settings):
+        raise AdminBootstrapError(message)
+
+    # Keep startup away from the real database.
+    monkeypatch.setattr("app.main.SessionLocal", MagicMock())
+    monkeypatch.setattr("app.main.ensure_initial_admin", missing_password)
+
+    # The error handler used to raise UnboundLocalError on `logger`, which hid this message.
+    with caplog.at_level("CRITICAL", logger="app"):
+        with pytest.raises(AdminBootstrapError, match="INITIAL_ADMIN_PASSWORD is not set"):
+            with TestClient(app):
+                pass
+
+    assert f"Admin bootstrap failed: {message}" in caplog.text
 
 
 def _run_app_startup_and_shutdown(monkeypatch, caplog, lock):
@@ -894,8 +940,14 @@ def test_admin_libraries_page_exposes_folder_browser_route(admin_client):
     assert "libraries.roots_create" in body
     assert "libraries.roots_update" in body
     assert "libraries.roots_delete" in body
-    assert "Additional roots can be managed after creation with the Roots link." in body
-    assert "This initial path becomes the library's first active root." in body
+    assert "Choose the folder that holds your comics. Parker looks through all of its subfolders." in body
+    assert "To add more folders to this library later, use Roots in the library list." in body
+    assert "Additional roots can be managed after creation with the Roots link." not in body
+    assert "Advanced options" in body
+    assert "Reading Lists (AlternateSeries / AlternateNumber)" not in body
+    assert "From the AlternateSeries and AlternateNumber fields" in body
+    assert 'x-on:change="nameFromFolder()"' in body
+    assert "params.get('add') === '1'" in body
     assert "openRootsModal" in body
     assert 'x-on:click="openRelocateModal(lib)"' not in body
     assert "openRelocateModal(roots.library, root)" in body

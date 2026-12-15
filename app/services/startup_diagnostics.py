@@ -346,7 +346,8 @@ def _status_summary(status: str, comics_root: str) -> str:
     if status == STARTUP_STATUS_STORAGE_MISMATCH:
         return (
             f"Parker can see entries under {comics_root}, but the active database has no libraries configured. "
-            "This usually means the server started against a different or newly initialized storage directory."
+            "This is expected on a brand new install. After an upgrade, it usually means the server started "
+            "against a different or newly initialized storage directory."
         )
     if status == STARTUP_STATUS_FRESH_INSTALL:
         return (
@@ -363,6 +364,7 @@ def _status_summary(status: str, comics_root: str) -> str:
 def _build_recommended_actions(status: str) -> list[str]:
     if status == STARTUP_STATUS_STORAGE_MISMATCH:
         return [
+            "If this is a brand new server, this is expected: go ahead and add your first library.",
             "Verify that Parker is using the same host folder or volume it used before the upgrade.",
             "Compare the active comics.db file with the previous deployment and confirm the expected libraries exist there.",
             "If this was an upgrade, avoid adding new libraries until the original storage path has been verified.",
@@ -499,30 +501,28 @@ def collect_startup_diagnostics(
 
 
 def build_home_startup_notice(diagnostics: dict, *, is_admin: bool) -> dict | None:
-    status = diagnostics.get("status")
-    if status == STARTUP_STATUS_HEALTHY:
-        if diagnostics.get("legacy_default_admin_password_active") and is_admin:
-            return _build_legacy_default_admin_password_notice()
-        return None
-
-    if status == STARTUP_STATUS_STORAGE_MISMATCH:
-        return {
-            "status": status,
-            "title": diagnostics["status_title"],
-            "summary": diagnostics["status_summary"],
-            "is_suspicious": True,
-            "is_admin": is_admin,
-            "recommended_actions": diagnostics["recommended_actions"],
-            "diagnostics_url": "/admin/diagnostics" if is_admin else None,
-            "primary_action_url": "/admin/diagnostics" if is_admin else None,
-            "primary_action_title": "Open Diagnostics",
-            "primary_action_summary": "Inspect the active database path, counts, configured libraries, and comics probe before making any changes.",
-        }
-
+    # A storage mismatch looks exactly like a brand new Docker install (bootstrap
+    # admin, empty database, comics mounted), so it gets a hint on the welcome
+    # screen from build_home_upgrade_hint instead of a page that blocks Home.
     if diagnostics.get("legacy_default_admin_password_active") and is_admin:
         return _build_legacy_default_admin_password_notice()
 
     return None
+
+
+def build_home_upgrade_hint(diagnostics: dict, *, is_admin: bool) -> dict | None:
+    if not is_admin or diagnostics.get("status") != STARTUP_STATUS_STORAGE_MISMATCH:
+        return None
+
+    comics_root = (diagnostics.get("comics_root") or {}).get("path_display") or "your comics folder"
+    return {
+        "title": "Upgrading Parker?",
+        "summary": (
+            f"Parker can see folders under {comics_root} but has no libraries yet, which is expected on a new install. "
+            "If you upgraded and expected your existing libraries, check Diagnostics before adding any."
+        ),
+        "url": "/admin/diagnostics",
+    }
 
 
 def _build_legacy_default_admin_password_notice() -> dict:
