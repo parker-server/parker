@@ -135,14 +135,10 @@
             <h2 class="text-xl font-bold mb-4" x-text="isEditing ? 'Edit Library' : 'Add New Library'"></h2>
 
             <div class="space-y-4">
-                <div>
-                    <label class="block text-sm text-gray-400 mb-1">Name</label>
-                    <input type="text" x-model.trim="form.name" required class="w-full bg-gray-900 border border-gray-700 rounded px-3 py-2 text-white focus:border-blue-500 outline-none" placeholder="e.g. DC Comics">
-                </div>
                 <div x-show="!isEditing">
                     <label class="block text-sm text-gray-400 mb-1">Folder Path</label>
                     <div class="flex gap-2">
-                        <input type="text" x-model="form.path" class="flex-1 bg-gray-900 border border-gray-700 rounded px-3 py-2 text-white focus:border-blue-500 outline-none" placeholder="/comics/dc">
+                        <input type="text" x-model="form.path" x-on:change="nameFromFolder()" class="flex-1 bg-gray-900 border border-gray-700 rounded px-3 py-2 text-white focus:border-blue-500 outline-none" placeholder="/comics/dc">
                         <button
                             type="button"
                             x-on:click="openDirectoryBrowser()"
@@ -152,8 +148,8 @@
                         </button>
                     </div>
                     <div class="mt-3 rounded border border-blue-fixed-500/30 bg-blue-fixed-950/30 px-3 py-2 text-xs text-blue-fixed-100">
-                        <p class="font-semibold text-blue-fixed-200">Additional roots can be managed after creation with the Roots link.</p>
-                        <p class="mt-1 text-blue-fixed-100/80">This initial path becomes the library's first active root.</p>
+                        <p class="font-semibold text-blue-fixed-200">Choose the folder that holds your comics. Parker looks through all of its subfolders.</p>
+                        <p class="mt-1 text-blue-fixed-100/80">To add more folders to this library later, use Roots in the library list.</p>
                     </div>
 
                     <template x-if="!isEditing && pathBrowser.open && pathBrowser.target === 'form'">
@@ -197,6 +193,10 @@
                     </template>
                 </div>
                 <div>
+                    <label class="block text-sm text-gray-400 mb-1">Name</label>
+                    <input type="text" x-model.trim="form.name" required class="w-full bg-gray-900 border border-gray-700 rounded px-3 py-2 text-white focus:border-blue-500 outline-none" placeholder="e.g. DC Comics">
+                </div>
+                <div>
                     <label class="flex items-center gap-2 cursor-pointer">
                         <input
                             type="checkbox"
@@ -210,31 +210,49 @@
                     </label>
                 </div>
                 <div class="pt-2 border-t border-gray-700">
-                    <p class="text-sm text-gray-300 mb-2">Metadata Parsing</p>
-                    <div class="space-y-2">
-                        <label class="flex items-center gap-2 cursor-pointer">
+                    <button
+                        type="button"
+                        x-on:click="showAdvanced = !showAdvanced"
+                        :aria-expanded="showAdvanced.toString()"
+                        class="flex w-full items-center justify-between text-sm text-gray-300 hover:text-white"
+                    >
+                        <span>Advanced options</span>
+                        <span class="text-xs text-gray-500" x-text="showAdvanced ? 'Hide' : 'Show'"></span>
+                    </button>
+                    <div x-show="showAdvanced" class="mt-2 space-y-2" style="display: none;">
+                        <p class="text-xs text-gray-500">Parker reads the ComicInfo.xml file inside each comic. Choose what it builds from that information. Most people leave these on.</p>
+                        <label class="flex items-start gap-2 cursor-pointer">
                             <input
                                 type="checkbox"
                                 x-model="form.parse_reading_lists"
-                                class="rounded bg-gray-900 border-gray-700 text-blue-600 focus:ring-blue-500 w-4 h-4"
+                                class="mt-0.5 rounded bg-gray-900 border-gray-700 text-blue-600 focus:ring-blue-500 w-4 h-4"
                             >
-                            <span class="text-sm text-gray-300">Reading Lists (AlternateSeries / AlternateNumber)</span>
+                            <span>
+                                <span class="block text-sm text-gray-300">Reading lists</span>
+                                <span class="block text-xs text-gray-500">From the AlternateSeries and AlternateNumber fields</span>
+                            </span>
                         </label>
-                        <label class="flex items-center gap-2 cursor-pointer">
+                        <label class="flex items-start gap-2 cursor-pointer">
                             <input
                                 type="checkbox"
                                 x-model="form.parse_collections"
-                                class="rounded bg-gray-900 border-gray-700 text-blue-600 focus:ring-blue-500 w-4 h-4"
+                                class="mt-0.5 rounded bg-gray-900 border-gray-700 text-blue-600 focus:ring-blue-500 w-4 h-4"
                             >
-                            <span class="text-sm text-gray-300">Collections (SeriesGroup)</span>
+                            <span>
+                                <span class="block text-sm text-gray-300">Collections</span>
+                                <span class="block text-xs text-gray-500">From the SeriesGroup field</span>
+                            </span>
                         </label>
-                        <label class="flex items-center gap-2 cursor-pointer">
+                        <label class="flex items-start gap-2 cursor-pointer">
                             <input
                                 type="checkbox"
                                 x-model="form.parse_story_arcs"
-                                class="rounded bg-gray-900 border-gray-700 text-blue-600 focus:ring-blue-500 w-4 h-4"
+                                class="mt-0.5 rounded bg-gray-900 border-gray-700 text-blue-600 focus:ring-blue-500 w-4 h-4"
                             >
-                            <span class="text-sm text-gray-300">Story Arcs (StoryArc)</span>
+                            <span>
+                                <span class="block text-sm text-gray-300">Story arcs</span>
+                                <span class="block text-xs text-gray-500">From the StoryArc field</span>
+                            </span>
                         </label>
                     </div>
                 </div>
@@ -580,6 +598,10 @@ function libraryManager() {
         showRootsModal: false,
         showRelocationModal: false,
         isEditing: false,
+        showAdvanced: false,
+        // The name last filled in from the folder, so picking another folder
+        // can replace it without overwriting a name the admin typed.
+        autoName: '',
         form: {
             id: null,
             name: '',
@@ -623,6 +645,14 @@ function libraryManager() {
 
         init() {
             this.loadLibraries();
+            // Home's "Add your first Library" links here with ?add=1.
+            const params = new URLSearchParams(window.location.search);
+            if (params.get('add') === '1') {
+                params.delete('add');
+                const query = params.toString();
+                window.history.replaceState(null, '', window.location.pathname + (query ? `?${query}` : '') + window.location.hash);
+                this.openAddModal();
+            }
             // Start Polling loop to check for scan completion
             this.pollInterval = setInterval(() => {
                 this.loadLibraries();
@@ -740,6 +770,8 @@ function libraryManager() {
                 parse_collections: true,
                 parse_story_arcs: true,
             };
+            this.showAdvanced = false;
+            this.autoName = '';
             this.closeDirectoryBrowser();
             this.showModal = true;
         },
@@ -755,6 +787,7 @@ function libraryManager() {
                 parse_collections: lib.parse_collections ?? true,
                 parse_story_arcs: lib.parse_story_arcs ?? true,
             };
+            this.showAdvanced = true;
             this.closeDirectoryBrowser();
             this.showModal = true;
         },
@@ -1085,8 +1118,18 @@ function libraryManager() {
                 this.roots.path = this.pathBrowser.current;
             } else {
                 this.form.path = this.pathBrowser.current;
+                this.nameFromFolder();
             }
             this.closeDirectoryBrowser();
+        },
+
+        nameFromFolder() {
+            if (this.isEditing) return;
+            const currentName = String(this.form.name || '').trim();
+            if (currentName && currentName !== this.autoName) return;
+            const folderName = String(this.form.path || '').split(/[\\/]+/).filter(Boolean).pop() || '';
+            this.form.name = folderName;
+            this.autoName = folderName;
         },
 
         formNameValid() {

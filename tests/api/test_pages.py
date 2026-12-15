@@ -78,6 +78,7 @@ def test_home_page_shows_welcome_with_upgrade_hint_for_admin_when_storage_looks_
     assert response.status_code == 200
     body = response.text
     assert "Welcome to Parker!" in body
+    assert "/admin/libraries?add=1" in body
     assert '"startupNotice": null' in body
     assert '"isAdmin": true' in body
     assert '"scanPath": "/api/libraries/{library_id}/scan"' in body
@@ -939,8 +940,14 @@ def test_admin_libraries_page_exposes_folder_browser_route(admin_client):
     assert "libraries.roots_create" in body
     assert "libraries.roots_update" in body
     assert "libraries.roots_delete" in body
-    assert "Additional roots can be managed after creation with the Roots link." in body
-    assert "This initial path becomes the library's first active root." in body
+    assert "Choose the folder that holds your comics. Parker looks through all of its subfolders." in body
+    assert "To add more folders to this library later, use Roots in the library list." in body
+    assert "Additional roots can be managed after creation with the Roots link." not in body
+    assert "Advanced options" in body
+    assert "Reading Lists (AlternateSeries / AlternateNumber)" not in body
+    assert "From the AlternateSeries and AlternateNumber fields" in body
+    assert 'x-on:change="nameFromFolder()"' in body
+    assert "params.get('add') === '1'" in body
     assert "openRootsModal" in body
     assert 'x-on:click="openRelocateModal(lib)"' not in body
     assert "openRelocateModal(roots.library, root)" in body

@@ -3,7 +3,7 @@
     "version": "0.1.52",
     "audience": "admin",
     "title": "Scan a new library straight away",
-    "body": "After you add a library, Parker now asks whether to scan it right away, so its comics show up without hunting for the Scan button.",
+    "body": "After you add a library, Parker now asks whether to scan it right away, so its comics show up without hunting for the Scan button. Adding one is quicker too: the name fills in from the folder you pick.",
     "link": "/admin/libraries"
   },
   {
