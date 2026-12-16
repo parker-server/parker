@@ -1562,3 +1562,13 @@ def test_create_library_with_watch_mode_refreshes_watcher(admin_client):
     assert payload["parse_collections"] is True
     assert payload["parse_story_arcs"] is True
     mock_refresh.assert_called_once()
+
+
+def test_library_routes_are_sync_so_they_run_in_the_threadpool():
+    # Nearly every library route queries the database. An async route would
+    # run those blocking queries on the event loop and stall the whole worker.
+    import inspect
+    from app.api.libraries import router
+
+    async_routes = [route.path for route in router.routes if inspect.iscoroutinefunction(route.endpoint)]
+    assert async_routes == []

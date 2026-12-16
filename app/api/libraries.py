@@ -334,7 +334,7 @@ def _browser_path(path: FsPath) -> str:
 
 
 @router.get("/", name="list")
-async def list_libraries(db: SessionDep,
+def list_libraries(db: SessionDep,
                          current_user: CurrentUser,
                          limit: Optional[int] = Query(None, gt=0, description="Limit the number of results")):
     """
@@ -416,7 +416,7 @@ async def list_libraries(db: SessionDep,
 
 
 @router.get("/browse/paths", tags=["admin"], name="browse")
-async def browse_library_paths(admin_user: AdminUser, path: Optional[str] = Query(None)):
+def browse_library_paths(admin_user: AdminUser, path: Optional[str] = Query(None)):
     root, current = _resolve_library_browser_path(path)
 
     if not root.exists() or not root.is_dir():
@@ -464,7 +464,7 @@ async def browse_library_paths(admin_user: AdminUser, path: Optional[str] = Quer
 
 
 @router.get("/{library_id}", name="detail")
-async def get_library(library: LibraryDep, db: SessionDep, current_user: CurrentUser):
+def get_library(library: LibraryDep, db: SessionDep, current_user: CurrentUser):
     pin = db.query(UserLibraryPin).filter(
         UserLibraryPin.user_id == current_user.id,
         UserLibraryPin.library_id == library.id,
@@ -479,7 +479,7 @@ async def get_library(library: LibraryDep, db: SessionDep, current_user: Current
 
 
 @router.post("/{library_id}/pin", name="pin")
-async def pin_library(library: LibraryDep, db: SessionDep, current_user: CurrentUser):
+def pin_library(library: LibraryDep, db: SessionDep, current_user: CurrentUser):
     existing = db.query(UserLibraryPin).filter(
         UserLibraryPin.user_id == current_user.id,
         UserLibraryPin.library_id == library.id,
@@ -497,7 +497,7 @@ async def pin_library(library: LibraryDep, db: SessionDep, current_user: Current
 
 
 @router.delete("/{library_id}/pin", name="unpin")
-async def unpin_library(library: LibraryDep, db: SessionDep, current_user: CurrentUser):
+def unpin_library(library: LibraryDep, db: SessionDep, current_user: CurrentUser):
     pin = db.query(UserLibraryPin).filter(
         UserLibraryPin.user_id == current_user.id,
         UserLibraryPin.library_id == library.id,
@@ -511,7 +511,7 @@ async def unpin_library(library: LibraryDep, db: SessionDep, current_user: Curre
 
 
 @router.get("/{library_id}/series/letters", response_model=LibrarySeriesLetterResponse, name="series_letters")
-async def get_library_series_letters(
+def get_library_series_letters(
         library: LibraryDep,
         db: SessionDep,
         current_user: CurrentUser,
@@ -550,7 +550,7 @@ async def get_library_series_letters(
 
 
 @router.get("/{library_id}/series", response_model=PaginatedResponse, name="series")
-async def get_library_series(
+def get_library_series(
         library: LibraryDep,
         params: Annotated[PaginationParams, Depends()],
         db: SessionDep,
@@ -670,7 +670,7 @@ class LibraryCreate(BaseModel):
 
 
 @router.post("/", tags=["admin"], name="create")
-async def create_library(lib_in: LibraryCreate,
+def create_library(lib_in: LibraryCreate,
                          db: SessionDep,
                          admin_user: AdminUser):
     """Create a new library"""
@@ -750,7 +750,7 @@ class LibraryRelocationRequest(BaseModel):
 
 
 @router.patch("/{library_id}", tags=["admin"], name="update")
-async def update_library(
+def update_library(
         library_id: int,
         updates: LibraryUpdate,
         db: SessionDep,
@@ -829,7 +829,7 @@ async def update_library(
 
 
 @router.get("/{library_id}/roots", tags=["admin"], name="roots")
-async def list_library_roots(
+def list_library_roots(
         library_id: int,
         db: SessionDep,
         admin_user: AdminUser,
@@ -845,7 +845,7 @@ async def list_library_roots(
 
 
 @router.post("/{library_id}/roots", tags=["admin"], name="roots_create")
-async def add_library_root(
+def add_library_root(
         library_id: int,
         root_in: LibraryRootCreate,
         db: SessionDep,
@@ -874,7 +874,7 @@ async def add_library_root(
 
 
 @router.patch("/{library_id}/roots/{root_id}", tags=["admin"], name="roots_update")
-async def update_library_root(
+def update_library_root(
         library_id: int,
         root_id: int,
         updates: LibraryRootUpdate,
@@ -910,7 +910,7 @@ async def update_library_root(
 
 
 @router.delete("/{library_id}/roots/{root_id}", tags=["admin"], name="roots_delete")
-async def remove_library_root(
+def remove_library_root(
         library_id: int,
         root_id: int,
         db: SessionDep,
@@ -958,7 +958,7 @@ async def remove_library_root(
 
 
 @router.post("/{library_id}/relocation/preview", tags=["admin"], name="relocation_preview")
-async def preview_library_relocation(
+def preview_library_relocation(
         library_id: int,
         preview_in: LibraryRelocationRequest,
         db: SessionDep,
@@ -989,7 +989,7 @@ async def preview_library_relocation(
 
 
 @router.post("/{library_id}/relocation/confirm", tags=["admin"], name="relocation_confirm")
-async def confirm_library_relocation(
+def confirm_library_relocation(
         library_id: int,
         relocation_in: LibraryRelocationRequest,
         db: SessionDep,
@@ -1022,7 +1022,7 @@ async def confirm_library_relocation(
 
 
 @router.delete("/{library_id}", tags=["admin"], name="delete")
-async def delete_library(library_id: int,
+def delete_library(library_id: int,
                          db: SessionDep,
                          admin_user: AdminUser):
     """Delete a library"""
@@ -1039,7 +1039,7 @@ async def delete_library(library_id: int,
 
 
 @router.post("/{library_id}/scan", tags=["admin"], name="scan")
-async def scan_library(
+def scan_library(
         library_id: int,
         db: SessionDep,
         force: Annotated[bool, Query(description="Force scan")] = False,
