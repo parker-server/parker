@@ -10,6 +10,11 @@ This file captures follow-up work that should not get lost between releases.
   Candidate direction: Admins always see hidden/unpublished libraries, while non-admin user-facing surfaces exclude them regardless of assigned library access or age eligibility. Scans, watchers, maintenance, and admin reports would continue to operate unless separately disabled.
   Guardrail: Treat this as a possible future feature, not a committed roadmap item. It would touch nearly every user-facing query and route, so do not sneak it into root lifecycle work without a dedicated design pass.
 
+- Consider per-user blocked genres and tags for parental controls, if users ask for it.
+  Context: Age restrictions only read a comic's own `AgeRating`. With `allow_unknown_age_ratings` on, a comic with no `AgeRating` but `Genre: Adult` is still shown to a restricted user. Kavita fills this gap with "Age Rating Mapping", which infers and stores a rating from genres and tags. That conflicts with Parker's rule that the files are the source of truth, because the stored rating can drift from what the file says.
+  Candidate direction: A per-user list of blocked genres and tags (a JSON column on `User`, a field on the admin users page), applied as one more condition in the existing restriction helpers in `app/core/comic_helpers.py`. It is access policy, not metadata: nothing is written to the comic and its age rating stays what the file says. An optional read-only admin report of comics with no `AgeRating` whose genres or tags suggest mature content could also nudge admins to fix the files.
+  Guardrail: Do not build it on spec. No user has asked for it, and properly tagged libraries are already covered by `max_age_rating`. Never store an inferred age rating on comics or series.
+
 - Keep an eye on stack list detail page scale before it becomes a usability problem.
   Context: `app/templates/pull_lists/detail.html` currently renders a full list in one view, which is fine for normal stack sizes and likely more important to watch than the stack index page.
   Follow-up goal: If real users start building unusually large stacks, consider pagination, filtering, or virtualization for list contents before the detail view becomes heavy to use.
