@@ -17,7 +17,7 @@
                 <button x-on:click="window.history.back()" class="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-white rounded-lg transition-colors">
                     Go Back
                 </button>
-                <a :href="window.parker.route('pages.home')" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg transition-colors">
+                <a :href="window.parker.route('pages.home')" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white-fixed rounded-lg transition-colors">
                     Home
                 </a>
             </div>
@@ -69,7 +69,7 @@
                         </template>
 
                         <a :href="allRolesSearchHref()"
-                           class="inline-flex items-center justify-center rounded-lg bg-blue-600 px-4 py-2 text-sm font-bold text-white shadow-lg transition-colors hover:bg-blue-500">
+                           class="inline-flex items-center justify-center rounded-lg bg-blue-600 px-4 py-2 text-sm font-bold text-white-fixed shadow-lg transition-colors hover:bg-blue-500">
                             View All Credits
                         </a>
                     </div>
@@ -119,7 +119,7 @@
                                     </template>
 
                                     <template x-if="series.read">
-                                        <div class="absolute right-2 top-2 z-10 rounded-full border border-green-400 bg-green-500 p-0.5 text-white shadow-md">
+                                        <div class="absolute right-2 top-2 z-10 rounded-full border border-green-400 bg-green-500 p-0.5 text-white-fixed shadow-md">
                                             <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
                                                 <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd" />
                                             </svg>
@@ -127,7 +127,7 @@
                                     </template>
 
                                     <div class="absolute inset-0 flex items-center justify-center bg-black bg-opacity-0 opacity-0 transition-all group-hover:bg-opacity-60 group-hover:opacity-100">
-                                        <span class="rounded-full bg-blue-600 px-3 py-1 text-sm font-bold text-white shadow-lg">View</span>
+                                        <span class="rounded-full bg-blue-600 px-3 py-1 text-sm font-bold text-white-fixed shadow-lg">View</span>
                                     </div>
                                 </div>
 

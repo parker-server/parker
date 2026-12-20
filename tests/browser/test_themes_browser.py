@@ -42,6 +42,39 @@ def test_tailwind_gray_and_blue_follow_theme_variables(page, browser_server):
 
 
 @pytest.mark.browser
+def test_white_and_other_hues_are_tailwinds_own_until_a_theme_sets_them(page, browser_server):
+    page.goto(f"{browser_server['base_url']}/insights", wait_until="networkidle")
+    page.evaluate(
+        """() => {
+            for (const name of ['text-white', 'text-white-fixed', 'text-red-400', 'bg-red-900/30']) {
+                const probe = document.createElement('span');
+                probe.id = `probe-${name.replace('/', '-')}`;
+                probe.className = name;
+                document.body.append(probe);
+            }
+        }"""
+    )
+    page.wait_for_function("getComputedStyle(document.getElementById('probe-text-red-400')).color === 'rgb(248, 113, 113)'")
+    assert _color(page, "#probe-text-white", "color") == "rgb(255, 255, 255)"
+    assert _color(page, "#probe-bg-red-900-30", "backgroundColor") == "rgba(127, 29, 29, 0.3)"
+
+    page.evaluate(
+        """() => {
+            const root = document.documentElement.style;
+            root.setProperty('--white', '1 2 3');
+            root.setProperty('--red-400', '4 5 6');
+            root.setProperty('--red-900', '7 8 9');
+        }"""
+    )
+
+    assert _color(page, "#probe-text-white", "color") == "rgb(1, 2, 3)"
+    assert _color(page, "#probe-text-red-400", "color") == "rgb(4, 5, 6)"
+    assert _color(page, "#probe-bg-red-900-30", "backgroundColor") == "rgba(7, 8, 9, 0.3)"
+    # Text on solid colors, covers and dark overlays never follows the theme.
+    assert _color(page, "#probe-text-white-fixed", "color") == "rgb(255, 255, 255)"
+
+
+@pytest.mark.browser
 def test_timeline_color_pairs_keep_their_blue_whatever_the_accent(page, browser_server):
     page.goto(f"{browser_server['base_url']}/timelines", wait_until="networkidle")
     page.evaluate("document.documentElement.dataset.accent = 'emerald'")

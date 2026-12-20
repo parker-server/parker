@@ -25,7 +25,7 @@
             </div>
             <h2 class="text-lg font-bold text-white">No featured rails yet</h2>
             <p class="mx-auto mt-2 max-w-lg text-sm text-gray-400">Create a disabled draft, then use Advanced Search to define the comics it will feature before scheduling it for Home.</p>
-            <button type="button" x-on:click="openCreateModal()" class="mt-5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-bold text-white hover:bg-blue-500">Create Featured Rail</button>
+            <button type="button" x-on:click="openCreateModal()" class="mt-5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-bold text-white-fixed hover:bg-blue-500">Create Featured Rail</button>
         </div>
 
         <div x-show="!loading && rails.length > 0" x-cloak class="overflow-x-auto">
@@ -112,7 +112,7 @@
 
             <div class="mt-6 flex justify-end gap-2">
                 <button type="button" x-on:click="closeModal()" class="px-4 py-2 text-sm font-medium text-gray-400 transition-colors hover:text-white">Cancel</button>
-                <button type="submit" :disabled="saving" class="rounded bg-blue-600 px-4 py-2 text-sm font-bold text-white shadow-lg transition-colors hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50">
+                <button type="submit" :disabled="saving" class="rounded bg-blue-600 px-4 py-2 text-sm font-bold text-white-fixed shadow-lg transition-colors hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50">
                     <span x-show="!saving" x-text="editingId ? 'Save changes' : 'Create and build query'"></span>
                     <span x-show="saving">Saving...</span>
                 </button>

@@ -24,7 +24,7 @@
             <template x-for="list in myLists" :key="list.id">
                 <button
                     x-on:click="addItemToList(list.id)"
-                    class="w-full text-left px-4 py-3 rounded bg-gray-700 hover:bg-blue-600 hover:text-white transition-colors flex justify-between items-center group">
+                    class="w-full text-left px-4 py-3 rounded bg-gray-700 hover:bg-blue-600 hover:text-white-fixed transition-colors flex justify-between items-center group">
                     <span class="font-medium" x-text="list.name"></span>
                     <span class="text-xs text-gray-500 group-hover:text-blue-200">Select</span>
                 </button>
@@ -52,7 +52,7 @@
                 <button
                     x-on:click="createAndAdd()"
                     :disabled="!newListName"
-                    class="bg-blue-600 hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed text-white px-4 py-2 rounded text-sm font-bold transition-colors">
+                    class="bg-blue-600 hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed text-white-fixed px-4 py-2 rounded text-sm font-bold transition-colors">
                     Create
                 </button>
             </div>

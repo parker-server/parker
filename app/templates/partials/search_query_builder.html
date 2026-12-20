@@ -96,7 +96,7 @@
                                 class="bg-gray-700 border rounded p-1 flex flex-wrap gap-2 min-h-[42px]"
                             >
                                 <template x-for="(tag, i) in tags" :key="i">
-                                    <span class="bg-blue-600 text-white text-sm px-2 py-0.5 rounded flex items-center">
+                                    <span class="bg-blue-600 text-white-fixed text-sm px-2 py-0.5 rounded flex items-center">
                                         <span x-text="tag"></span>
                                         <button x-on:click="removeTag(i)" class="ml-1 hover:text-red-300 font-bold">×</button>
                                     </span>
@@ -120,7 +120,7 @@
                                     <div
                                         x-on:click="selectSuggestion(sugg)"
                                         x-on:mousedown.prevent
-                                        class="px-3 py-2 hover:bg-blue-600 cursor-pointer text-white border-b border-gray-600 last:border-0"
+                                        class="px-3 py-2 hover:bg-blue-600 cursor-pointer text-white hover:text-white-fixed border-b border-gray-600 last:border-0"
                                         x-text="sugg"
                                     ></div>
                                 </template>
@@ -158,10 +158,10 @@
                 <span class="text-gray-400 text-sm">Show</span>
                 <div class="inline-flex rounded border border-gray-600 overflow-hidden text-sm" role="group" aria-label="Show results as">
                     <button type="button" x-on:click="setResultMode('issues')" :aria-pressed="(resultMode === 'issues').toString()"
-                            :class="resultMode === 'issues' ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:text-white'"
+                            :class="resultMode === 'issues' ? 'bg-blue-600 text-white-fixed' : 'bg-gray-700 text-gray-300 hover:text-white'"
                             class="px-3 py-1 transition-colors" data-result-mode="issues">Issues</button>
                     <button type="button" x-on:click="setResultMode('series')" :aria-pressed="(resultMode === 'series').toString()"
-                            :class="resultMode === 'series' ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:text-white'"
+                            :class="resultMode === 'series' ? 'bg-blue-600 text-white-fixed' : 'bg-gray-700 text-gray-300 hover:text-white'"
                             class="px-3 py-1 border-l border-gray-600 transition-colors" data-result-mode="series">Series</button>
                 </div>
             </div>
@@ -195,8 +195,8 @@
         <button
             x-on:click="performSearch()"
             :disabled="loading"
-            :class="loading ? 'bg-gray-600 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-500'"
-            class="w-full md:w-auto text-white font-bold py-2 px-8 rounded-lg shadow-lg flex items-center justify-center gap-2 transition-colors"
+            :class="loading ? 'bg-gray-600 text-white cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-500 text-white-fixed'"
+            class="w-full md:w-auto font-bold py-2 px-8 rounded-lg shadow-lg flex items-center justify-center gap-2 transition-colors"
         >
             <span x-show="loading" class="animate-spin">↻</span>
             <span>Search Comics</span>

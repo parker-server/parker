@@ -71,11 +71,11 @@
                     {{ lucide_icon("trash-2", "h-5 w-5 flex-shrink-0") }}
                     <span>Delete</span>
                 </button>
-                <button x-on:click="saveLayout()" :disabled="saving || !mural" class="bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white px-5 py-3 rounded-lg font-bold transition-colors flex items-center gap-2">
+                <button x-on:click="saveLayout()" :disabled="saving || !mural" class="bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white-fixed px-5 py-3 rounded-lg font-bold transition-colors flex items-center gap-2">
                     {{ lucide_icon("save", "h-5 w-5 flex-shrink-0") }}
                     <span x-text="saving ? 'Saving' : 'Save'"></span>
                 </button>
-                <button x-on:click="exportMural()" :disabled="saving || items.length === 0" class="bg-green-600 hover:bg-green-500 disabled:opacity-50 text-white px-5 py-3 rounded-lg font-bold transition-colors flex items-center gap-2">
+                <button x-on:click="exportMural()" :disabled="saving || items.length === 0" class="bg-green-600 hover:bg-green-500 disabled:opacity-50 text-white-fixed px-5 py-3 rounded-lg font-bold transition-colors flex items-center gap-2">
                     {{ lucide_icon("download", "h-5 w-5 flex-shrink-0") }}
                     <span>Export</span>
                 </button>
@@ -106,7 +106,7 @@
                         x-on:pointerdown="startDrag($event, item)"
                         x-on:click.stop="selectItem(item)">
                         <img :src="window.parker.url(item.thumbnail_path)" class="w-full h-full pointer-events-none" :style="imageStyle(item)" :alt="item.label">
-                        <div class="absolute left-0 right-0 bottom-0 bg-black/70 px-2 py-1 text-[11px] text-white truncate" x-text="item.label"></div>
+                        <div class="absolute left-0 right-0 bottom-0 bg-black/70 px-2 py-1 text-[11px] text-white-fixed truncate" x-text="item.label"></div>
                     </div>
                 </template>
 

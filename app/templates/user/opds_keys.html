@@ -34,7 +34,7 @@
                        class="w-full text-xs bg-gray-900 text-gray-300 px-3 py-2 rounded border border-gray-700 font-mono cursor-pointer"
                        @click="$event.target.select()">
                 <button @click="copyToClipboard(feedUrl(), 'Feed URL copied!')"
-                        class="inline-flex w-full items-center justify-center gap-2 rounded bg-blue-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-500 transition-colors">
+                        class="inline-flex w-full items-center justify-center gap-2 rounded bg-blue-600 px-4 py-2.5 text-sm font-bold text-white-fixed hover:bg-blue-500 transition-colors">
                     {{ lucide_icon("copy", "h-4 w-4 flex-shrink-0") }} Copy URL
                 </button>
             </div>
@@ -55,7 +55,7 @@
                        required>
                 <button type="submit"
                         :disabled="creating"
-                        class="inline-flex w-full items-center justify-center gap-2 rounded bg-blue-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60 transition-colors">
+                        class="inline-flex w-full items-center justify-center gap-2 rounded bg-blue-600 px-4 py-2.5 text-sm font-bold text-white-fixed hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60 transition-colors">
                     {{ lucide_icon("plus", "h-4 w-4 flex-shrink-0") }}
                     <span x-text="creating ? 'Creating...' : 'Create Key'"></span>
                 </button>
@@ -82,7 +82,7 @@
                        class="w-full text-xs bg-gray-950 text-blue-100 px-3 py-2 rounded border border-blue-800 font-mono"
                        @click="$event.target.select()">
                 <button @click="copyToClipboard(newOpdsTokenValue, 'OPDS key copied!')"
-                        class="inline-flex w-full items-center justify-center gap-2 rounded bg-blue-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-500 transition-colors">
+                        class="inline-flex w-full items-center justify-center gap-2 rounded bg-blue-600 px-4 py-2.5 text-sm font-bold text-white-fixed hover:bg-blue-500 transition-colors">
                     {{ lucide_icon("copy", "h-4 w-4 flex-shrink-0") }} Copy Key
                 </button>
             </div>

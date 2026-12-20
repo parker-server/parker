@@ -1,13 +1,14 @@
 /*
  * Site theme colors.
  *
- * base.html points Tailwind's `gray` and `blue` scales at these variables, so
- * every `bg-gray-*` / `text-blue-*` class follows the active theme. Values are
- * space-separated RGB channels so Tailwind's opacity classes (`bg-gray-900/50`)
- * keep working.
+ * base.html points Tailwind's `gray`, `blue` and `white` at these variables, so
+ * every `bg-gray-*` / `text-blue-*` / `text-white` class follows the active
+ * theme. Values are space-separated RGB channels so Tailwind's opacity classes
+ * (`bg-gray-900/50`) keep working. A theme may also restyle any other hue by
+ * setting its variables (`--red-400`); hues it leaves out keep Tailwind's colors.
  *
- * A theme (`data-theme`) sets the neutral scale and the detail-page backdrop;
- * an accent (`data-accent`) sets the `blue` scale. Both attributes sit on
+ * A theme (`data-theme`) sets the neutral scale, white and the detail-page
+ * backdrop; an accent (`data-accent`) sets the `blue` scale. Both attributes sit on
  * <html>, and also on preview swatches in Settings, so every theme and accent
  * spells out its full set. Names must match app/core/themes.py.
  */
@@ -31,6 +32,9 @@
     --gray-900: 17 24 39;
     --gray-950: 3 7 18;
 
+    /* Tailwind white: the strongest text, and faint overlays */
+    --white: 255 255 255;
+
     /* Detail-page backdrop (partials/dynamic_background.html) */
     --backdrop-base-top: 17 24 39;
     --backdrop-base-bottom: 0 0 0;
@@ -53,6 +57,8 @@
     --gray-900: 15 23 42;
     --gray-950: 2 6 23;
 
+    --white: 255 255 255;
+
     --backdrop-base-top: 15 23 42;
     --backdrop-base-bottom: 2 6 23;
     --backdrop-overlay: 15 23 42;
@@ -74,6 +80,8 @@
     --gray-900: 10 10 11;
     --gray-950: 0 0 0;
 
+    --white: 255 255 255;
+
     --backdrop-base-top: 10 10 11;
     --backdrop-base-bottom: 0 0 0;
     --backdrop-overlay: 10 10 11;
@@ -94,6 +102,8 @@
     --gray-800: 44 38 30;
     --gray-900: 29 25 20;
     --gray-950: 14 12 9;
+
+    --white: 255 255 255;
 
     --backdrop-base-top: 29 25 20;
     --backdrop-base-bottom: 10 8 6;

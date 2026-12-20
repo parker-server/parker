@@ -669,13 +669,13 @@ document.addEventListener('error', function(e) {
         const toast = document.createElement('div');
 
         const colors = {
-            info: 'bg-gray-800',
-            success: 'bg-green-600',
-            error: 'bg-red-600',
-            warning: 'bg-yellow-600'
+            info: 'bg-gray-800 text-white',
+            success: 'bg-green-600 text-white-fixed',
+            error: 'bg-red-600 text-white-fixed',
+            warning: 'bg-yellow-600 text-white-fixed'
         };
 
-        toast.className = `${colors[type]} text-white px-6 py-3 rounded-lg shadow-lg transition-opacity`;
+        toast.className = `${colors[type]} px-6 py-3 rounded-lg shadow-lg transition-opacity`;
         toast.textContent = message;
         container.appendChild(toast);
 

@@ -21,7 +21,7 @@
             <template x-if="timeline">
                 <a
                     :href="matchingIssuesUrl()"
-                    class="inline-flex w-fit items-center justify-center rounded-lg border border-blue-500/60 bg-blue-600 px-4 py-2 text-sm font-bold text-white shadow-lg transition-colors hover:bg-blue-500"
+                    class="inline-flex w-fit items-center justify-center rounded-lg border border-blue-500/60 bg-blue-600 px-4 py-2 text-sm font-bold text-white-fixed shadow-lg transition-colors hover:bg-blue-500"
                 >
                     View Matching Issues
                 </a>
@@ -35,7 +35,7 @@
                 <button
                     type="button"
                     class="rounded-md px-3 py-2 text-sm font-bold transition-colors"
-                    :class="subjectType === 'character' ? 'bg-blue-fixed-600 text-white' : 'text-gray-300 hover:bg-gray-800 hover:text-white'"
+                    :class="subjectType === 'character' ? 'bg-blue-fixed-600 text-white-fixed' : 'text-gray-300 hover:bg-gray-800 hover:text-white'"
                     @click="setSubjectType('character')"
                 >
                     Character
@@ -43,7 +43,7 @@
                 <button
                     type="button"
                     class="rounded-md px-3 py-2 text-sm font-bold transition-colors"
-                    :class="subjectType === 'team' ? 'bg-green-600 text-white' : 'text-gray-300 hover:bg-gray-800 hover:text-white'"
+                    :class="subjectType === 'team' ? 'bg-green-600 text-white-fixed' : 'text-gray-300 hover:bg-gray-800 hover:text-white'"
                     @click="setSubjectType('team')"
                 >
                     Team

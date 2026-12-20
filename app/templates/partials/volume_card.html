@@ -19,7 +19,7 @@
         </template>
 
         <template x-if="volume.read">
-             <div class="absolute top-2 right-2 z-10 bg-green-500 text-white rounded-full p-0.5 shadow-md border border-green-400">
+             <div class="absolute top-2 right-2 z-10 bg-green-500 text-white-fixed rounded-full p-0.5 shadow-md border border-green-400">
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
                   <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd" />
                 </svg>
@@ -29,7 +29,7 @@
         <div class="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent opacity-80"></div>
 
         <div class="absolute bottom-3 left-3 right-3">
-            <p class="text-white font-bold text-lg leading-tight" x-text="`Vol ${volume.volume_number}`"></p>
+            <p class="text-white-fixed font-bold text-lg leading-tight" x-text="`Vol ${volume.volume_number}`"></p>
             <p class="text-gray-300 text-sm mt-1" x-text="`${volume.issue_count} issue${volume.issue_count !== 1 ? 's' : ''}`"></p>
         </div>
 

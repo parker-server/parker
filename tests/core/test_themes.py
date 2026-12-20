@@ -16,9 +16,16 @@ THEME_VARIABLES = {
     "backdrop-base-top",
     "backdrop-base-bottom",
     "backdrop-overlay",
+    "white",
 }
 ACCENT_VARIABLES = {f"accent-{step}" for step in TAILWIND_STEPS}
-THEME_VARIABLE_USE = re.compile(r"var\(--((?:gray|accent|backdrop)-[a-z0-9-]+)\)")
+THEME_VARIABLE_USE = re.compile(r"var\(--((?:gray|accent|backdrop)-[a-z0-9-]+|white)\)")
+HUE_USE = re.compile(
+    r"(?:bg|text|border|ring|from|via|to|fill|stroke|divide|accent|decoration|shadow|outline|placeholder)"
+    r"-([a-z]+(?:-fixed)?)-(?:50|[1-9]00|950)\b"
+)
+SOLID_COLOR = re.compile(r"(?<![\w:-])(?:bg|from)-(?!gray-)[a-z]+(?:-fixed)?-[567]00(?![\w/-])")
+PLAIN_WHITE_TEXT = re.compile(r"(?<![\w:-])text-white(?![\w-])")
 WHITE = (255, 255, 255)
 AA_TEXT = 4.5
 
@@ -82,6 +89,46 @@ def test_every_theme_variable_used_is_defined():
     assert used, "expected stylesheets and templates to use theme variables"
     undefined = {name: sorted(paths) for name, paths in used.items() if name not in defined}
     assert undefined == {}
+
+
+def _themed_sources() -> list[Path]:
+    """Templates and scripts that follow the theme: not the reader, and not the standalone login page."""
+    templates = ROOT / "app" / "templates"
+    return [
+        path
+        for path in [*templates.rglob("*.html"), *(ROOT / "static" / "js").rglob("*.js")]
+        if path != templates / "login_full.html" and path != templates / "reader.html" and templates / "reader" not in path.parents
+    ]
+
+
+def test_every_hue_used_can_be_changed_by_a_theme():
+    base = (ROOT / "app" / "templates" / "base.html").read_text(encoding="utf-8")
+    listed = re.search(r"const hues = \[(.*?)\];", base, re.S)
+    assert listed
+    themed = set(re.findall(r"'([a-z]+)'", listed.group(1))) | {"gray", "blue", "blue-fixed"}
+    used: dict[str, str] = {}
+    for path in _themed_sources():
+        for hue in HUE_USE.findall(path.read_text(encoding="utf-8")):
+            used[hue] = path.relative_to(ROOT).as_posix()
+
+    assert {hue: path for hue, path in used.items() if hue not in themed} == {}
+
+
+def test_text_on_solid_colors_stays_white_in_every_theme():
+    # `text-white` follows the theme, so a light theme would turn it dark on a colored button.
+    offenders = []
+    for path in _themed_sources():
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+            for classes in re.findall(r"\"([^\"]*)\"|'([^']*)'", line):
+                if any(SOLID_COLOR.search(part) and PLAIN_WHITE_TEXT.search(part) for part in _class_lists(*classes)):
+                    offenders.append(f"{path.relative_to(ROOT).as_posix()}:{number}")
+
+    assert offenders == [], "use text-white-fixed on solid colors"
+
+
+def _class_lists(double_quoted: str, single_quoted: str) -> list[str]:
+    """An Alpine `:class` holds one class list per inner quoted string; a plain `class` is one list."""
+    return re.findall(r"'([^']*)'", double_quoted) or [double_quoted or single_quoted]
 
 
 # Body text, secondary text and muted labels on page, card and input backgrounds.

@@ -212,7 +212,7 @@
                     <button
                         type="button"
                         x-on:click="openCustomizeModal()"
-                        class="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-blue-500"
+                        class="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-bold text-white-fixed transition-colors hover:bg-blue-500"
                     >
                         Customize Home
                     </button>
@@ -317,7 +317,7 @@
 
                             <label class="relative inline-flex cursor-pointer items-center">
                                 <input type="checkbox" class="peer sr-only" x-model="rail.visible" :aria-label="`Show ${rail.title}`">
-                                <span class="pointer-events-none relative h-6 w-11 rounded-full bg-gray-700 transition-colors after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-transform peer-checked:bg-blue-600 peer-checked:after:translate-x-5"></span>
+                                <span class="pointer-events-none relative h-6 w-11 rounded-full bg-gray-700 transition-colors after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white-fixed after:transition-transform peer-checked:bg-blue-600 peer-checked:after:translate-x-5"></span>
                             </label>
                         </div>
                     </template>
@@ -329,7 +329,7 @@
                         type="button"
                         x-on:click="saveLayout()"
                         :disabled="layoutSaving"
-                        class="rounded-lg bg-blue-600 px-5 py-2 text-sm font-bold text-white transition-colors hover:bg-blue-500 disabled:opacity-60"
+                        class="rounded-lg bg-blue-600 px-5 py-2 text-sm font-bold text-white-fixed transition-colors hover:bg-blue-500 disabled:opacity-60"
                     >
                         <span x-show="!layoutSaving">Save Home Layout</span>
                         <span x-show="layoutSaving">Saving...</span>
@@ -436,7 +436,7 @@
                             type="button"
                             x-on:click="startSetupScan()"
                             :disabled="setup.starting"
-                            class="rounded-lg bg-blue-600 px-6 py-3 font-bold text-white shadow-lg transition-colors hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                            class="rounded-lg bg-blue-600 px-6 py-3 font-bold text-white-fixed shadow-lg transition-colors hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             <span x-text="setup.starting ? 'Starting...' : 'Scan now'"></span>
                         </button>
@@ -473,7 +473,7 @@
                         Parker reads .cbz and .cbr files, including ones in subfolders. Check that the folder has comics in it and that Parker can read it.
                         In Docker, use the folder's path inside the container, such as /comics.
                     </p>
-                    <a :href="window.parker.url('/admin/libraries')" class="inline-block rounded-lg bg-blue-600 px-6 py-3 font-bold text-white shadow-lg transition-colors hover:bg-blue-500">Manage libraries</a>
+                    <a :href="window.parker.url('/admin/libraries')" class="inline-block rounded-lg bg-blue-600 px-6 py-3 font-bold text-white-fixed shadow-lg transition-colors hover:bg-blue-500">Manage libraries</a>
                 </div>
 
                 <div x-show="setup.state === 'no_access'" class="space-y-3">

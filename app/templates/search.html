@@ -64,7 +64,7 @@
 
             <button
                 x-on:click="openSaveModal()"
-                class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg flex items-center gap-2 transition-colors"
+                class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white-fixed rounded-lg flex items-center gap-2 transition-colors"
             >
                 {{ lucide_icon("save", "h-4 w-4 flex-shrink-0") }}
                 <span>Save</span>
@@ -117,8 +117,8 @@
                 </button>
 
                 <button x-on:click="saveAsSmartList()"
-                        class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-medium py-3 rounded-lg flex items-center justify-center gap-3 transition-colors group shadow-lg shadow-indigo-900/20">
-                    {{ lucide_icon("zap", "h-5 w-5 flex-shrink-0 text-white group-hover:scale-110 transition-transform") }}
+                        class="w-full bg-indigo-600 hover:bg-indigo-500 text-white-fixed font-medium py-3 rounded-lg flex items-center justify-center gap-3 transition-colors group shadow-lg shadow-indigo-900/20">
+                    {{ lucide_icon("zap", "h-5 w-5 flex-shrink-0 text-white-fixed group-hover:scale-110 transition-transform") }}
                     <div class="text-left">
                         <div class="text-sm font-bold"><span x-text="loadedListId === null ? 'Create' : 'Update'"></span> Smart List</div>
                         <div class="text-[10px] text-indigo-200">Auto-updating list on Dashboard</div>
