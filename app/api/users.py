@@ -22,6 +22,7 @@ from app.models.reading_progress import ReadingProgress
 from app.models.pull_list import PullList, PullListItem
 from app.schemas.opds_token import OPDSTokenCreateRequest, OPDSTokenCreateResponse, OPDSTokenResponse
 from app.services.images import ImageService
+from app.services.login_lockout import active_lock_until, clear_failed_logins
 from app.services.opds_tokens import create_opds_token, list_active_opds_tokens, revoke_opds_token
 from app.services.settings_service import SettingsService
 from app.services.statistics import StatisticsService
@@ -84,6 +85,7 @@ class UserListResponse(BaseModel):
     must_change_password: bool
     last_login: Optional[datetime]
     created_at: datetime
+    locked_until: Optional[datetime] = None
     # We don't necessarily need to return the full library objects in the list view,
     # but we might want the IDs for the edit form.
     accessible_library_ids: List[int] = []
@@ -417,6 +419,7 @@ def list_users(
             "email": u.email,
             "created_at": u.created_at,
             "last_login": u.last_login,
+            "locked_until": active_lock_until(u),
             "accessible_library_ids": [lib.id for lib in u.accessible_libraries],
             "max_age_rating": u.max_age_rating,
             "allow_unknown_age_ratings": u.allow_unknown_age_ratings,
@@ -493,6 +496,8 @@ def update_user(
     if updates.is_superuser is not None:
         user.is_superuser = updates.is_superuser
     if updates.is_active is not None:
+        if user.id == admin.id and not updates.is_active:
+            raise HTTPException(status_code=400, detail="Cannot deactivate yourself")
         user.is_active = updates.is_active
     if updates.must_change_password is not None:
         user.must_change_password = updates.must_change_password
@@ -526,6 +531,20 @@ def update_user(
     db.commit()
 
     return {"message": "User updated"}
+
+# Unlock a user locked out by wrong passwords
+@router.post("/{user_id}/unlock", tags=["admin"], name="unlock")
+def unlock_user(
+        user_id: int,
+        db: SessionDep,
+        admin: AdminUser
+):
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    clear_failed_logins(db, user)
+    return {"message": "User unlocked"}
 
 # 4. Delete User
 @router.delete("/{user_id}", tags=["admin"], name="delete")

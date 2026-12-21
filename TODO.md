@@ -15,6 +15,18 @@ This file captures follow-up work that should not get lost between releases.
   Candidate direction: A per-user list of blocked genres and tags (a JSON column on `User`, a field on the admin users page), applied as one more condition in the existing restriction helpers in `app/core/comic_helpers.py`. It is access policy, not metadata: nothing is written to the comic and its age rating stays what the file says. An optional read-only admin report of comics with no `AgeRating` whose genres or tags suggest mature content could also nudge admins to fix the files.
   Guardrail: Do not build it on spec. No user has asked for it, and properly tagged libraries are already covered by `max_age_rating`. Never store an inferred age rating on comics or series.
 
+- Consider a daily admin notification for account lockouts, if admins ask for it.
+  Context: Since 0.1.53, accounts lock after repeated wrong passwords (`app/services/login_lockout.py`). Admins see a "Locked until" badge and an Unlock button in Users, and every failed sign-in is logged with username, IP and reason. There is no notification, on purpose: one per lock would be noisy, because an OPDS reader with a stale saved password re-locks its user every time the lockout ends, and bots guessing `admin` on an internet-facing server would fire constantly.
+  Candidate direction: One grouped notification a day, like busy-day problem report notifications ("3 accounts were locked today: alice (4 times), bob, admin"), behind a Security setting that is off by default.
+  Guardrail: Do not build it on spec, and never send one notification per lock.
+
+- Phase out account passwords for OPDS in favour of OPDS keys (planned, from 0.1.54 at the earliest).
+  Context: OPDS Basic Auth accepts either the account password or a revocable OPDS key (`app/api/opds_deps.py`). A password saved in a reader app is often stored in plain text and sent with every request, sometimes over plain HTTP, and it unlocks the whole web UI (and the admin area for an admin). OPDS is also the easiest place to guess passwords, an old saved password keeps re-locking its user under the 0.1.53 lockout, and every password change or forced reset silently breaks the user's reader apps. Keys go in the same password field, so every reader app already supports them.
+  Stage 1: Add an "Allow account passwords for OPDS" setting under Settings > Security, on by default. Log when a password is used over OPDS, and make keys easier to set up on the OPDS keys page (copy buttons, maybe a QR code for phone apps).
+  Stage 2: Record when each user last signed in to OPDS with a password and show it in Admin > Users, so admins know who to move to keys before switching passwords off.
+  Stage 3: Turn the setting off for new installs. A later release asks existing admins to turn it off, with a What's New entry linking to the setting.
+  Guardrail: Never remove password sign-in for OPDS outright or turn it off for existing installs without the admin choosing to: that would break every reader app already set up. Keep it as a setting.
+
 - Keep an eye on stack list detail page scale before it becomes a usability problem.
   Context: `app/templates/pull_lists/detail.html` currently renders a full list in one view, which is fine for normal stack sizes and likely more important to watch than the stack index page.
   Follow-up goal: If real users start building unusually large stacks, consider pagination, filtering, or virtualization for list contents before the detail view becomes heavy to use.

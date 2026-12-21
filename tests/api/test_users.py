@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -525,3 +525,62 @@ def test_user_routes_are_sync_so_they_run_in_the_threadpool():
 
     async_routes = [route.name for route in router.routes if inspect.iscoroutinefunction(route.endpoint)]
     assert async_routes == ["upload_avatar"]
+
+
+def test_admin_list_users_shows_active_lockouts(admin_client, db):
+    locked = User(
+        username="locked-user",
+        email="locked@example.com",
+        hashed_password=get_password_hash("password123"),
+        locked_until=datetime.now(timezone.utc) + timedelta(minutes=10),
+    )
+    expired = User(
+        username="expired-lock-user",
+        email="expired-lock@example.com",
+        hashed_password=get_password_hash("password123"),
+        locked_until=datetime.now(timezone.utc) - timedelta(minutes=10),
+    )
+    db.add_all([locked, expired])
+    db.commit()
+
+    items = {item["username"]: item for item in admin_client.get("/api/users/").json()["items"]}
+
+    assert items["locked-user"]["locked_until"] is not None
+    assert items["expired-lock-user"]["locked_until"] is None
+
+
+def test_admin_unlock_user_clears_lockout(admin_client, db):
+    user = User(
+        username="unlock-me",
+        email="unlock-me@example.com",
+        hashed_password=get_password_hash("password123"),
+        failed_login_count=2,
+        locked_until=datetime.now(timezone.utc) + timedelta(minutes=10),
+    )
+    db.add(user)
+    db.commit()
+
+    response = admin_client.post(f"/api/users/{user.id}/unlock")
+
+    assert response.status_code == 200
+    db.refresh(user)
+    assert user.locked_until is None
+    assert user.failed_login_count == 0
+    assert admin_client.post("/api/users/999999/unlock").status_code == 404
+
+
+def test_unlock_user_requires_admin(auth_client, normal_user):
+    response = auth_client.post(f"/api/users/{normal_user.id}/unlock")
+
+    assert response.status_code == 400
+
+
+def test_admin_cannot_deactivate_themselves(admin_client, db, admin_user):
+    response = admin_client.patch(
+        f"/api/users/{admin_user.id}",
+        json={"email": admin_user.email, "is_active": False},
+    )
+
+    assert response.status_code == 400
+    db.refresh(admin_user)
+    assert admin_user.is_active is True

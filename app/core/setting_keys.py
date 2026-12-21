@@ -59,6 +59,10 @@ FEATURES_NOTIFICATIONS_ENABLED = "features.notifications_enabled"
 FEATURES_PROBLEM_REPORTS_ENABLED = "features.problem_reports_enabled"
 FEATURES_USER_THEMES_ENABLED = "features.user_themes_enabled"
 
+# Security
+SECURITY_LOGIN_LOCKOUT_ATTEMPTS = "security.login_lockout_attempts"
+SECURITY_LOGIN_LOCKOUT_MINUTES = "security.login_lockout_minutes"
+
 
 def task_interval(job_id: str) -> str:
     """The interval setting for a scheduled task, such as system.task.backup.interval."""
