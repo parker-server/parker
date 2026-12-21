@@ -27,6 +27,8 @@ https://github.com/parker-server/parker/wiki/Getting-Started
   - Age-rating-aware access control
   - Comic file downloads from the issue page and OPDS, controlled by a site-wide **Allow Comic Downloads** setting plus a per-user download permission (admins can always download)
   - Admin-enforced password changes for accounts created or reset with temporary passwords
+  - Sign-in lockout: after 5 wrong passwords in a row (sign-in page or OPDS Basic Auth), an account is locked for 15 minutes. Change both or turn lockout off under Settings → Security; admins can unlock an account early in Users. Every failed sign-in gets the same message, so it never reveals whether an account exists or is locked, and sessions already signed in keep working
+  - Admins can deactivate an account in Users, which signs that person out and blocks sign-in and OPDS until it is turned back on
   - Anonymous Social Insights participation is enabled for new users by default, with an account-level opt-out
   - Avatar uploads
   - Site themes: each reader picks a theme (Default, Midnight, Noir, Newsprint) and an accent color (Blue, Cyan, Amber, Emerald, Violet) under Account Settings → Appearance. The choice is saved to their account and shown on every page except the reader. Admins set the default theme and accent under Settings → Appearance, and can turn user themes off under Settings → Features

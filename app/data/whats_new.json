@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.1.53",
+    "audience": "admin",
+    "title": "Accounts lock after repeated wrong passwords",
+    "body": "After 5 wrong passwords in a row, from the sign-in page or an OPDS reader, Parker now locks that account for 15 minutes, so nobody can keep guessing. Change both numbers, or turn lockout off, under Settings > Security. A locked account shows a Locked badge in Users, with an Unlock button to let them back in early. Turning off Account Active in Users now really does block that person: they are signed out and can't sign in or use OPDS.",
+    "link": "/admin/settings#security"
+  },
+  {
+    "version": "0.1.53",
+    "audience": "all",
+    "title": "Sign-in pauses after too many wrong passwords",
+    "body": "To keep your account safe, Parker pauses sign-in for a few minutes after several wrong passwords in a row. If it happens to you, wait and try again, or ask your admin to unlock your account. Devices you're already signed in on keep working."
+  },
+  {
     "version": "0.1.52",
     "audience": "admin",
     "title": "Scan a new library straight away",

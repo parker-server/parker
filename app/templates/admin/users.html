@@ -36,6 +36,7 @@
                                 <span x-text="user.username"></span>
                                 <div class="text-xs text-gray-500 font-normal" x-text="user.email"></div>
                                 <div x-show="!user.is_active" class="inline-block bg-red-900/50 text-red-200 text-[10px] px-1.5 rounded border border-red-800 mt-1">Inactive</div>
+                                <div x-show="user.locked_until" data-user-locked class="inline-block bg-orange-900/50 text-orange-100 text-[10px] px-1.5 rounded border border-orange-800 mt-1" x-text="`Locked until ${formatDate(user.locked_until)}`"></div>
                                 <div x-show="user.must_change_password" class="inline-block bg-amber-900/50 text-amber-100 text-[10px] px-1.5 rounded border border-amber-800 mt-1">Password change required</div>
                             </td>
                             <td class="px-6 py-4">
@@ -48,6 +49,7 @@
                             </td>
                             <td class="px-6 py-4 text-sm text-gray-400" x-text="formatDate(user.last_login)"></td>
                             <td class="px-6 py-4 text-right space-x-2">
+                                <button x-show="user.locked_until" x-on:click="unlockUser(user)" class="text-orange-300 hover:text-white text-sm font-medium transition-colors">Unlock</button>
                                 <button x-on:click="openEditModal(user)" class="text-blue-400 hover:text-white text-sm font-medium transition-colors">Edit</button>
                                 <button x-bind:disabled="user.id === 1" x-bind:title="user.id === 1 ? 'Cannot delete builtin admin user' : ''" x-on:click="deleteUser(user)" class="text-sm font-medium transition-colors" x-bind:class="user.id === 1 ? 'text-gray-600 cursor-not-allowed' : 'text-red-400 hover:text-white'">Delete</button>
                             </td>
@@ -418,6 +420,17 @@ function userManager() {
                 const err = await res.json();
                 const message = err.detail?.[0]?.msg || err.detail;
                 window.parker.showToast(`Failed to update user: ${message}`, 'error');
+            }
+        },
+
+        async unlockUser(user) {
+            const res = await fetch(window.parker.route('users.unlock', {user_id: user.id }), { method: 'POST' });
+            if (res.ok) {
+                window.parker.showToast(`${user.username} can sign in again.`, 'success');
+                await this.loadUsers();
+            } else {
+                const err = await res.json();
+                window.parker.showToast(`Failed to unlock user: ${err.detail || 'Unknown error'}`, 'error');
             }
         },
 
