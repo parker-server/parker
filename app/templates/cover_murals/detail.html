@@ -89,8 +89,10 @@
 
     <div x-show="!loading" class="grid grid-cols-1 xl:grid-cols-[1fr_320px] gap-6">
         <div class="mural-canvas-shell bg-gray-950 border border-gray-800 rounded-lg overflow-auto p-6">
+            {# The canvas shows the mural's own background color, so it keeps the default theme. #}
             <div
                 x-ref="canvas"
+                data-theme="default"
                 class="mural-canvas shadow-2xl"
                 :style="canvasStyle()"
                 x-on:pointermove="dragItem($event)"

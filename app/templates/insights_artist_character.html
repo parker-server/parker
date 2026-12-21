@@ -394,7 +394,7 @@ function artistCharacterInsights() {
         cellStyle(cell) {
             const alpha = 0.18 + (cell.intensity * 0.62);
             const borderAlpha = 0.12 + (cell.intensity * 0.45);
-            return `background: linear-gradient(160deg, rgba(225, 29, 72, ${alpha}) 0%, rgba(30, 41, 59, 0.92) 100%); border-color: rgba(251, 113, 133, ${borderAlpha});`;
+            return `background: linear-gradient(160deg, rgb(var(--rose-600, 225 29 72) / ${alpha}) 0%, rgb(var(--slate-800, 30 41 59) / 0.92) 100%); border-color: rgb(var(--rose-400, 251 113 133) / ${borderAlpha});`;
         },
 
         buildSearchUrl(pair) {

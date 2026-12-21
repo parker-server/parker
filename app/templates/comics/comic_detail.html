@@ -167,7 +167,7 @@
 
                     <div x-show="comic?.file_path">
                         <div class="text-[10px] text-gray-500 uppercase tracking-wider mb-1">Location</div>
-                        <div class="text-xs font-mono text-gray-400 bg-black/30 p-2 rounded break-all select-all border border-gray-700/50" x-text="comic?.file_path"></div>
+                        <div class="text-xs font-mono text-gray-400 bg-gray-900/70 p-2 rounded break-all select-all border border-gray-700/50" x-text="comic?.file_path"></div>
                     </div>
 
                     <div class="grid grid-cols-2 gap-4">
@@ -442,11 +442,14 @@
                             <div>
                                 <h3 id="external-reviews-heading" class="sr-only">Critic reviews from ComicBookRoundup</h3>
                                 <div class="flex flex-wrap items-center gap-3">
-                                    <img
-                                        src="{{ url('/static/img/assets/CBR_Logo.svg') }}"
-                                        alt="ComicBookRoundup"
-                                        class="h-8 max-w-[220px] object-contain"
-                                    >
+                                    {# The logo is one-color artwork, so it is a mask filled with the theme's text color. #}
+                                    <span
+                                        role="img"
+                                        aria-label="ComicBookRoundup"
+                                        data-testid="cbr-logo"
+                                        class="block h-8 w-[220px] max-w-full bg-white"
+                                        style="mask: url('{{ url('/static/img/assets/CBR_Logo.svg') }}') left center / contain no-repeat; -webkit-mask: url('{{ url('/static/img/assets/CBR_Logo.svg') }}') left center / contain no-repeat;"
+                                    ></span>
                                 </div>
                                 <p class="mt-2 text-sm text-gray-400" x-text="externalReviewsSubtitle()"></p>
                             </div>
@@ -560,7 +563,7 @@
                                                      :alt="`Page ${page.index + 1}`"
                                                      loading="lazy"
                                                      class="h-full w-full object-cover">
-                                                <span class="absolute bottom-0 inset-x-0 bg-black/70 px-1 py-0.5 text-[11px] text-gray-200"
+                                                <span class="absolute bottom-0 inset-x-0 bg-black/70 px-1 py-0.5 text-[11px] text-white-fixed/90"
                                                       x-text="page.index === 0 && coverPicker.options.mode === 'auto' ? 'Page 1 (auto)' : `Page ${page.index + 1}`"></span>
                                             </button>
                                         </template>

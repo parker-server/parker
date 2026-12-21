@@ -430,7 +430,7 @@ function creatorChemistry() {
         cellStyle(cell) {
             const alpha = 0.18 + (cell.intensity * 0.62);
             const borderAlpha = 0.12 + (cell.intensity * 0.45);
-            return `background: linear-gradient(160deg, rgba(37, 99, 235, ${alpha}) 0%, rgba(30, 41, 59, 0.92) 100%); border-color: rgba(96, 165, 250, ${borderAlpha});`;
+            return `background: linear-gradient(160deg, rgb(var(--blue-fixed-600, 37 99 235) / ${alpha}) 0%, rgb(var(--slate-800, 30 41 59) / 0.92) 100%); border-color: rgb(var(--blue-fixed-400, 96 165 250) / ${borderAlpha});`;
         },
 
         buildSearchUrl(pair) {

@@ -12,6 +12,7 @@ THEMES: dict[str, str] = {
     "midnight": "Midnight",
     "noir": "Noir",
     "newsprint": "Newsprint",
+    "light": "Light",
 }
 ACCENTS: dict[str, str] = {
     "blue": "Blue",

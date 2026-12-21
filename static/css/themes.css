@@ -11,6 +11,10 @@
  * backdrop; an accent (`data-accent`) sets the `blue` scale. Both attributes sit on
  * <html>, and also on preview swatches in Settings, so every theme and accent
  * spells out its full set. Names must match app/core/themes.py.
+ *
+ * The Light theme also turns every other hue around, and has its own version of
+ * each accent at the end of this file. `white-fixed` and `black` never change, so
+ * text on solid colors, covers and dark overlays stays readable in every theme.
  */
 
 /* Themes */
@@ -35,10 +39,19 @@
     /* Tailwind white: the strongest text, and faint overlays */
     --white: 255 255 255;
 
-    /* Detail-page backdrop (partials/dynamic_background.html) */
+    /*
+     * Detail-page backdrop (partials/dynamic_background.html): the base and wash
+     * colors, then how strongly the cover shows (multipliers on each style's own
+     * values), a filter for its tones, and how its colors blend.
+     */
     --backdrop-base-top: 17 24 39;
     --backdrop-base-bottom: 0 0 0;
     --backdrop-overlay: 17 24 39;
+    --backdrop-image-opacity: 1;
+    --backdrop-image-brightness: 1;
+    --backdrop-image-tone: saturate(1);
+    --backdrop-overlay-strength: 1;
+    --backdrop-blend: screen;
 }
 
 [data-theme="midnight"] {
@@ -62,6 +75,11 @@
     --backdrop-base-top: 15 23 42;
     --backdrop-base-bottom: 2 6 23;
     --backdrop-overlay: 15 23 42;
+    --backdrop-image-opacity: 1;
+    --backdrop-image-brightness: 1;
+    --backdrop-image-tone: saturate(1);
+    --backdrop-overlay-strength: 1;
+    --backdrop-blend: screen;
 }
 
 [data-theme="noir"] {
@@ -85,6 +103,11 @@
     --backdrop-base-top: 10 10 11;
     --backdrop-base-bottom: 0 0 0;
     --backdrop-overlay: 10 10 11;
+    --backdrop-image-opacity: 1;
+    --backdrop-image-brightness: 1;
+    --backdrop-image-tone: saturate(1);
+    --backdrop-overlay-strength: 1;
+    --backdrop-blend: screen;
 }
 
 [data-theme="newsprint"] {
@@ -108,6 +131,242 @@
     --backdrop-base-top: 29 25 20;
     --backdrop-base-bottom: 10 8 6;
     --backdrop-overlay: 29 25 20;
+    --backdrop-image-opacity: 1;
+    --backdrop-image-brightness: 1;
+    --backdrop-image-tone: saturate(1);
+    --backdrop-overlay-strength: 1;
+    --backdrop-blend: screen;
+}
+
+[data-theme="light"] {
+    /* Tailwind gray turned around: cards (800) are white on a pale page (900) */
+    --gray-50: 3 7 18;
+    --gray-100: 17 24 39;
+    --gray-200: 31 41 55;
+    --gray-300: 55 65 81;
+    --gray-400: 90 99 114;
+    --gray-500: 107 114 128;
+    --gray-600: 156 163 175;
+    --gray-650: 183 189 198;
+    --gray-700: 209 213 219;
+    --gray-750: 222 225 230;
+    --gray-800: 255 255 255;
+    --gray-900: 243 244 246;
+    --gray-950: 233 235 239;
+
+    /* `text-white` is the strongest text, so it turns dark too */
+    --white: 17 24 39;
+
+    --backdrop-base-top: 243 244 246;
+    --backdrop-base-bottom: 229 231 235;
+    --backdrop-overlay: 255 255 255;
+    /*
+     * Darkening the cover and washing it out again turns it gray, so Light shows
+     * it at full strength, lifts its dark ink and adds color, then washes it
+     * toward white. Its colors blend in by multiplying, as screen only lightens.
+     */
+    --backdrop-image-opacity: 2;
+    --backdrop-image-brightness: 2.5;
+    --backdrop-image-tone: contrast(0.35) brightness(1.8) saturate(1.6);
+    --backdrop-overlay-strength: 0.8;
+    --backdrop-blend: multiply;
+
+    /*
+     * Every other hue, turned around the same way: text shades (100-400) take the
+     * dark end of the scale and tint shades (800-950) the pale end. 500-700 stay,
+     * as they sit under white-fixed text on solid colors.
+     */
+    --slate-50: 2 6 23;
+    --slate-100: 2 6 23;
+    --slate-200: 15 23 42;
+    --slate-300: 30 41 59;
+    --slate-400: 51 65 85;
+    --slate-500: 100 116 139;
+    --slate-600: 71 85 105;
+    --slate-700: 51 65 85;
+    --slate-800: 226 232 240;
+    --slate-900: 241 245 249;
+    --slate-950: 248 250 252;
+
+    --red-50: 69 10 10;
+    --red-100: 69 10 10;
+    --red-200: 127 29 29;
+    --red-300: 153 27 27;
+    --red-400: 185 28 28;
+    --red-500: 239 68 68;
+    --red-600: 220 38 38;
+    --red-700: 185 28 28;
+    --red-800: 254 202 202;
+    --red-900: 254 226 226;
+    --red-950: 254 242 242;
+
+    --orange-50: 67 20 7;
+    --orange-100: 67 20 7;
+    --orange-200: 124 45 18;
+    --orange-300: 154 52 18;
+    --orange-400: 194 65 12;
+    --orange-500: 249 115 22;
+    --orange-600: 234 88 12;
+    --orange-700: 194 65 12;
+    --orange-800: 254 215 170;
+    --orange-900: 255 237 213;
+    --orange-950: 255 247 237;
+
+    --amber-50: 69 26 3;
+    --amber-100: 69 26 3;
+    --amber-200: 120 53 15;
+    --amber-300: 146 64 14;
+    --amber-400: 180 83 9;
+    --amber-500: 245 158 11;
+    --amber-600: 217 119 6;
+    --amber-700: 180 83 9;
+    --amber-800: 253 230 138;
+    --amber-900: 254 243 199;
+    --amber-950: 255 251 235;
+
+    --yellow-50: 66 32 6;
+    --yellow-100: 66 32 6;
+    --yellow-200: 113 63 18;
+    --yellow-300: 133 77 14;
+    --yellow-400: 155 94 7; /* a touch darker than yellow-700, to stay readable on the page */
+    --yellow-500: 234 179 8;
+    --yellow-600: 202 138 4;
+    --yellow-700: 161 98 7;
+    --yellow-800: 254 240 138;
+    --yellow-900: 254 249 195;
+    --yellow-950: 254 252 232;
+
+    --green-50: 5 46 22;
+    --green-100: 5 46 22;
+    --green-200: 20 83 45;
+    --green-300: 22 101 52;
+    --green-400: 21 128 61;
+    --green-500: 34 197 94;
+    --green-600: 22 163 74;
+    --green-700: 21 128 61;
+    --green-800: 187 247 208;
+    --green-900: 220 252 231;
+    --green-950: 240 253 244;
+
+    --emerald-50: 2 44 34;
+    --emerald-100: 2 44 34;
+    --emerald-200: 6 78 59;
+    --emerald-300: 6 95 70;
+    --emerald-400: 4 120 87;
+    --emerald-500: 16 185 129;
+    --emerald-600: 5 150 105;
+    --emerald-700: 4 120 87;
+    --emerald-800: 167 243 208;
+    --emerald-900: 209 250 229;
+    --emerald-950: 236 253 245;
+
+    --teal-50: 4 47 46;
+    --teal-100: 4 47 46;
+    --teal-200: 19 78 74;
+    --teal-300: 17 94 89;
+    --teal-400: 15 118 110;
+    --teal-500: 20 184 166;
+    --teal-600: 13 148 136;
+    --teal-700: 15 118 110;
+    --teal-800: 153 246 228;
+    --teal-900: 204 251 241;
+    --teal-950: 240 253 250;
+
+    --cyan-50: 8 51 68;
+    --cyan-100: 8 51 68;
+    --cyan-200: 22 78 99;
+    --cyan-300: 21 94 117;
+    --cyan-400: 14 116 144;
+    --cyan-500: 6 182 212;
+    --cyan-600: 8 145 178;
+    --cyan-700: 14 116 144;
+    --cyan-800: 165 243 252;
+    --cyan-900: 207 250 254;
+    --cyan-950: 236 254 255;
+
+    --sky-50: 8 47 73;
+    --sky-100: 8 47 73;
+    --sky-200: 12 74 110;
+    --sky-300: 7 89 133;
+    --sky-400: 3 105 161;
+    --sky-500: 14 165 233;
+    --sky-600: 2 132 199;
+    --sky-700: 3 105 161;
+    --sky-800: 186 230 253;
+    --sky-900: 224 242 254;
+    --sky-950: 240 249 255;
+
+    --indigo-50: 30 27 75;
+    --indigo-100: 30 27 75;
+    --indigo-200: 49 46 129;
+    --indigo-300: 55 48 163;
+    --indigo-400: 67 56 202;
+    --indigo-500: 99 102 241;
+    --indigo-600: 79 70 229;
+    --indigo-700: 67 56 202;
+    --indigo-800: 199 210 254;
+    --indigo-900: 224 231 255;
+    --indigo-950: 238 242 255;
+
+    --violet-50: 46 16 101;
+    --violet-100: 46 16 101;
+    --violet-200: 76 29 149;
+    --violet-300: 91 33 182;
+    --violet-400: 109 40 217;
+    --violet-500: 139 92 246;
+    --violet-600: 124 58 237;
+    --violet-700: 109 40 217;
+    --violet-800: 221 214 254;
+    --violet-900: 237 233 254;
+    --violet-950: 245 243 255;
+
+    --purple-50: 59 7 100;
+    --purple-100: 59 7 100;
+    --purple-200: 88 28 135;
+    --purple-300: 107 33 168;
+    --purple-400: 126 34 206;
+    --purple-500: 168 85 247;
+    --purple-600: 147 51 234;
+    --purple-700: 126 34 206;
+    --purple-800: 233 213 255;
+    --purple-900: 243 232 255;
+    --purple-950: 250 245 255;
+
+    --pink-50: 80 7 36;
+    --pink-100: 80 7 36;
+    --pink-200: 131 24 67;
+    --pink-300: 157 23 77;
+    --pink-400: 190 24 93;
+    --pink-500: 236 72 153;
+    --pink-600: 219 39 119;
+    --pink-700: 190 24 93;
+    --pink-800: 251 207 232;
+    --pink-900: 252 231 243;
+    --pink-950: 253 242 248;
+
+    --rose-50: 76 5 25;
+    --rose-100: 76 5 25;
+    --rose-200: 136 19 55;
+    --rose-300: 159 18 57;
+    --rose-400: 190 18 60;
+    --rose-500: 244 63 94;
+    --rose-600: 225 29 72;
+    --rose-700: 190 18 60;
+    --rose-800: 254 205 211;
+    --rose-900: 255 228 230;
+    --rose-950: 255 241 242;
+
+    --blue-fixed-50: 23 37 84;
+    --blue-fixed-100: 23 37 84;
+    --blue-fixed-200: 30 58 138;
+    --blue-fixed-300: 30 64 175;
+    --blue-fixed-400: 29 78 216;
+    --blue-fixed-500: 59 130 246;
+    --blue-fixed-600: 37 99 235;
+    --blue-fixed-700: 29 78 216;
+    --blue-fixed-800: 191 219 254;
+    --blue-fixed-900: 219 234 254;
+    --blue-fixed-950: 239 246 255;
 }
 
 /* Accents */
@@ -186,4 +445,81 @@
     --accent-800: 91 33 182;
     --accent-900: 76 29 149;
     --accent-950: 46 16 101;
+}
+
+/* Accents on the Light theme: text and tint shades swap ends, as for the hues above */
+
+[data-theme="light"][data-accent="blue"],
+[data-theme="light"] [data-accent="blue"] {
+    --accent-50: 23 37 84;
+    --accent-100: 23 37 84;
+    --accent-200: 30 58 138;
+    --accent-300: 30 64 175;
+    --accent-400: 29 78 216;
+    --accent-500: 59 130 246;
+    --accent-600: 37 99 235;
+    --accent-700: 29 78 216;
+    --accent-800: 191 219 254;
+    --accent-900: 219 234 254;
+    --accent-950: 239 246 255;
+}
+
+[data-theme="light"][data-accent="cyan"],
+[data-theme="light"] [data-accent="cyan"] {
+    --accent-50: 8 51 68;
+    --accent-100: 8 51 68;
+    --accent-200: 16 64 82;
+    --accent-300: 22 78 99;
+    --accent-400: 21 94 117;
+    --accent-500: 7 140 172;
+    --accent-600: 14 116 144;
+    --accent-700: 21 94 117;
+    --accent-800: 165 243 252;
+    --accent-900: 207 250 254;
+    --accent-950: 236 254 255;
+}
+
+[data-theme="light"][data-accent="amber"],
+[data-theme="light"] [data-accent="amber"] {
+    --accent-50: 69 26 3;
+    --accent-100: 69 26 3;
+    --accent-200: 100 44 14;
+    --accent-300: 120 53 15;
+    --accent-400: 146 64 14;
+    --accent-500: 200 105 6;
+    --accent-600: 180 83 9;
+    --accent-700: 146 64 14;
+    --accent-800: 253 230 138;
+    --accent-900: 254 243 199;
+    --accent-950: 255 251 235;
+}
+
+[data-theme="light"][data-accent="emerald"],
+[data-theme="light"] [data-accent="emerald"] {
+    --accent-50: 2 44 34;
+    --accent-100: 2 44 34;
+    --accent-200: 4 62 47;
+    --accent-300: 6 78 59;
+    --accent-400: 6 95 70;
+    --accent-500: 5 150 105;
+    --accent-600: 4 120 87;
+    --accent-700: 6 95 70;
+    --accent-800: 167 243 208;
+    --accent-900: 209 250 229;
+    --accent-950: 236 253 245;
+}
+
+[data-theme="light"][data-accent="violet"],
+[data-theme="light"] [data-accent="violet"] {
+    --accent-50: 46 16 101;
+    --accent-100: 46 16 101;
+    --accent-200: 76 29 149;
+    --accent-300: 91 33 182;
+    --accent-400: 109 40 217;
+    --accent-500: 139 92 246;
+    --accent-600: 124 58 237;
+    --accent-700: 109 40 217;
+    --accent-800: 221 214 254;
+    --accent-900: 237 233 254;
+    --accent-950: 245 243 255;
 }

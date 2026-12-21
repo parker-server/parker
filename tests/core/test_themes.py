@@ -1,5 +1,6 @@
 import re
 from pathlib import Path
+from typing import Any, Optional
 
 import pytest
 
@@ -16,6 +17,11 @@ THEME_VARIABLES = {
     "backdrop-base-top",
     "backdrop-base-bottom",
     "backdrop-overlay",
+    "backdrop-image-opacity",
+    "backdrop-image-brightness",
+    "backdrop-image-tone",
+    "backdrop-overlay-strength",
+    "backdrop-blend",
     "white",
 }
 ACCENT_VARIABLES = {f"accent-{step}" for step in TAILWIND_STEPS}
@@ -30,18 +36,38 @@ WHITE = (255, 255, 255)
 AA_TEXT = 4.5
 
 
-def _blocks(attribute: str) -> dict[str, dict[str, tuple[int, int, int]]]:
-    """Variables per `[data-<attribute>="name"]` block in themes.css."""
+def _blocks(attribute: str, theme: Optional[str] = None) -> dict[str, dict[str, Any]]:
+    """Variables per `[data-<attribute>="name"]` block in themes.css.
+
+    Accents come in a version for every theme and, for some themes, one of their own;
+    `theme` picks those.
+    """
     css = THEMES_CSS.read_text(encoding="utf-8")
-    blocks: dict[str, dict[str, tuple[int, int, int]]] = {}
+    blocks: dict[str, dict[str, Any]] = {}
     for selectors, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
         values = {
-            name: tuple(int(part) for part in value.split())
+            # RGB channels as a tuple; anything else (a multiplier, a filter) as written.
+            name: tuple(int(part) for part in value.split()) if re.fullmatch(r"[\d ]+", value) else value
             for name, value in re.findall(r"--([a-z0-9-]+)\s*:\s*([^;]+);", body)
         }
-        for name in re.findall(rf'\[data-{attribute}="([a-z]+)"\]', selectors):
-            blocks[name] = values
+        for selector in selectors.split(","):
+            names = dict(re.findall(r'\[data-(theme|accent)="([a-z]+)"\]', selector))
+            if attribute in names and names.get("theme" if attribute == "accent" else "accent") == theme:
+                blocks[names[attribute]] = values
     return blocks
+
+
+def _accent(theme: Optional[str], accent: str) -> dict[str, Any]:
+    """The accent's colors as shown on `theme`."""
+    return _blocks("accent", theme).get(accent) or _blocks("accent")[accent]
+
+
+def _themed_hues() -> set[str]:
+    """Hues base.html lets a theme change."""
+    base = (ROOT / "app" / "templates" / "base.html").read_text(encoding="utf-8")
+    listed = re.search(r"const hues = \[(.*?)\];", base, re.S)
+    assert listed
+    return set(re.findall(r"'([a-z]+)'", listed.group(1))) | {"gray", "blue", "blue-fixed"}
 
 
 def _luminance(rgb: tuple[int, int, int]) -> float:
@@ -66,16 +92,27 @@ def _at_least_as_readable(ratio: float, default_ratio: float) -> bool:
 def test_css_has_a_block_for_every_theme_and_accent():
     assert set(_blocks("theme")) == set(THEMES)
     assert set(_blocks("accent")) == set(ACCENTS)
+    # Light turns the accents around, so it needs its own version of every one.
+    assert set(_blocks("accent", "light")) == set(ACCENTS)
+    assert {theme for theme in THEMES if _blocks("accent", theme)} == {"light"}
 
 
 @pytest.mark.parametrize("theme", THEMES)
 def test_every_theme_sets_every_variable(theme):
-    assert set(_blocks("theme")[theme]) == THEME_VARIABLES
+    variables = set(_blocks("theme")[theme])
+    hue_steps = {f"{hue}-{step}" for hue in _themed_hues() - {"gray", "blue"} for step in TAILWIND_STEPS}
+
+    assert THEME_VARIABLES <= variables
+    # Anything else must be a whole hue base.html lets a theme change.
+    extra_hues = {name.rsplit("-", 1)[0] for name in variables - THEME_VARIABLES}
+    assert variables - THEME_VARIABLES <= hue_steps
+    assert {f"{hue}-{step}" for hue in extra_hues for step in TAILWIND_STEPS} <= variables
 
 
+@pytest.mark.parametrize("theme", [None, "light"])
 @pytest.mark.parametrize("accent", ACCENTS)
-def test_every_accent_sets_every_step(accent):
-    assert set(_blocks("accent")[accent]) == ACCENT_VARIABLES
+def test_every_accent_sets_every_step(accent, theme):
+    assert set(_accent(theme, accent)) == ACCENT_VARIABLES
 
 
 def test_every_theme_variable_used_is_defined():
@@ -102,10 +139,7 @@ def _themed_sources() -> list[Path]:
 
 
 def test_every_hue_used_can_be_changed_by_a_theme():
-    base = (ROOT / "app" / "templates" / "base.html").read_text(encoding="utf-8")
-    listed = re.search(r"const hues = \[(.*?)\];", base, re.S)
-    assert listed
-    themed = set(re.findall(r"'([a-z]+)'", listed.group(1))) | {"gray", "blue", "blue-fixed"}
+    themed = _themed_hues()
     used: dict[str, str] = {}
     for path in _themed_sources():
         for hue in HUE_USE.findall(path.read_text(encoding="utf-8")):
@@ -145,9 +179,10 @@ def test_theme_text_is_as_readable_as_default(theme):
 
 
 @pytest.mark.parametrize("accent", ACCENTS)
-def test_accent_buttons_are_as_readable_as_default(accent):
+@pytest.mark.parametrize("theme", THEMES)
+def test_accent_buttons_are_as_readable_as_default(theme, accent):
     # White text on accent buttons: bg-blue-500 / -600 / -700.
-    default, palette = _blocks("accent")[DEFAULT_ACCENT], _blocks("accent")[accent]
+    default, palette = _blocks("accent")[DEFAULT_ACCENT], _accent(theme, accent)
     for step in (500, 600, 700):
         ratio = _contrast(WHITE, palette[f"accent-{step}"])
         default_ratio = _contrast(WHITE, default[f"accent-{step}"])
@@ -159,12 +194,29 @@ def test_accent_buttons_are_as_readable_as_default(accent):
 def test_accent_text_is_as_readable_as_default_on_every_theme(theme, accent):
     # Accent text (text-blue-300 / -400) on cards and the page.
     default_gray, default_accent = _blocks("theme")[DEFAULT_THEME], _blocks("accent")[DEFAULT_ACCENT]
-    gray, palette = _blocks("theme")[theme], _blocks("accent")[accent]
+    gray, palette = _blocks("theme")[theme], _accent(theme, accent)
     for step in (300, 400):
         for background in (800, 900):
             ratio = _contrast(palette[f"accent-{step}"], gray[f"gray-{background}"])
             default_ratio = _contrast(default_accent[f"accent-{step}"], default_gray[f"gray-{background}"])
             assert _at_least_as_readable(ratio, default_ratio), (step, background, round(ratio, 2))
+
+
+@pytest.mark.parametrize("theme", [theme for theme in THEMES if _blocks("theme")[theme].keys() > THEME_VARIABLES])
+def test_hue_text_meets_wcag_aa_on_themes_that_change_hues(theme):
+    # Colored text (text-red-200 / -300 / -400 and so on) on cards and the page.
+    palette = _blocks("theme")[theme]
+    hues = {name.rsplit("-", 1)[0] for name in palette.keys() - THEME_VARIABLES}
+    low = [
+        (hue, step, background, round(ratio, 2))
+        for hue in sorted(hues)
+        for step in (200, 300, 400)
+        for background in (800, 900)
+        if (ratio := _contrast(palette[f"{hue}-{step}"], palette[f"gray-{background}"])) < AA_TEXT
+    ]
+
+    assert hues
+    assert low == []
 
 
 def test_resolve_appearance_prefers_the_users_pick():

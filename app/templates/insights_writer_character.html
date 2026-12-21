@@ -394,7 +394,7 @@ function writerCharacterInsights() {
         cellStyle(cell) {
             const alpha = 0.18 + (cell.intensity * 0.62);
             const borderAlpha = 0.12 + (cell.intensity * 0.45);
-            return `background: linear-gradient(160deg, rgba(217, 119, 6, ${alpha}) 0%, rgba(30, 41, 59, 0.92) 100%); border-color: rgba(251, 191, 36, ${borderAlpha});`;
+            return `background: linear-gradient(160deg, rgb(var(--amber-600, 217 119 6) / ${alpha}) 0%, rgb(var(--slate-800, 30 41 59) / 0.92) 100%); border-color: rgb(var(--amber-400, 251 191 36) / ${borderAlpha});`;
         },
 
         buildSearchUrl(pair) {
