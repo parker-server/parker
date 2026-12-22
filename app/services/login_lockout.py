@@ -5,7 +5,12 @@ Sign-in failures look the same whether the username is unknown, the password
 is wrong, or the account is locked, so the response never tells anyone that an
 account exists or is locked. A lockout only stops new password sign-ins:
 sessions that are already signed in keep working.
+
+An admin who is locked out with nobody to unlock them can do it on the server:
+    python -m app.services.login_lockout --unlock <username>
 """
+import argparse
+import sys
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 
@@ -13,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.core import setting_keys
 from app.core.security import get_password_hash, verify_password
+from app.database import SessionLocal
 from app.models.user import User
 from app.services.settings_service import SettingsService
 
@@ -95,3 +101,24 @@ def _dummy_password_hash() -> str:
 def verify_password_for_unknown_user(password: str) -> None:
     """Check a password against a throwaway hash so unknown usernames take as long as known ones."""
     verify_password(password, _dummy_password_hash())
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description="Unlock an account locked by too many wrong passwords.")
+    parser.add_argument("--unlock", metavar="USERNAME", required=True, help="The account to unlock")
+    args = parser.parse_args(argv)
+
+    with SessionLocal() as db:
+        user = db.query(User).filter(User.username == args.unlock).first()
+        if not user:
+            sys.exit(f"No user named {args.unlock!r}. Usernames are case-sensitive.")
+
+        was_locked = is_locked(user)
+        clear_failed_logins(db, user)
+        print(f"Unlocked {user.username}." if was_locked else f"{user.username} was not locked.")
+        if not user.is_active:
+            print("This account is deactivated, so it still can't sign in.")
+
+
+if __name__ == "__main__":
+    main()

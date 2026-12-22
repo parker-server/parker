@@ -494,6 +494,8 @@ def update_user(
     if updates.password:
         user.hashed_password = get_password_hash(updates.password)
     if updates.is_superuser is not None:
+        if user.id == admin.id and not updates.is_superuser:
+            raise HTTPException(status_code=400, detail="Cannot remove your own admin role")
         user.is_superuser = updates.is_superuser
     if updates.is_active is not None:
         if user.id == admin.id and not updates.is_active:
