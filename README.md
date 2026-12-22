@@ -265,6 +265,20 @@ INITIAL_ADMIN_PASSWORD=<your initial admin password>
 After an active administrator exists, Parker ignores these bootstrap values so
 upgrades do not reset or overwrite existing accounts.
 
+### Unlocking a Locked-Out Admin
+
+Too many wrong passwords lock an account for a while (15 minutes by default),
+and admins are no exception. The lock ends on its own, and another admin, or the
+same admin on a device that is still signed in, can click **Unlock** in Users.
+If neither is possible, unlock the account from the server:
+
+```bash
+docker compose exec parker python -m app.services.login_lockout --unlock admin
+```
+
+Replace `admin` with the username. This only clears the lock; it does not change
+the password or turn a deactivated account back on.
+
 ### OPDS Reader Compatibility
 
 Parker's OPDS feed serves original comic archives and preserves their file type.

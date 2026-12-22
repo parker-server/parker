@@ -584,3 +584,29 @@ def test_admin_cannot_deactivate_themselves(admin_client, db, admin_user):
     assert response.status_code == 400
     db.refresh(admin_user)
     assert admin_user.is_active is True
+
+
+def test_admin_cannot_remove_their_own_admin_role(admin_client, db, admin_user):
+    response = admin_client.patch(
+        f"/api/users/{admin_user.id}",
+        json={"email": admin_user.email, "is_superuser": False},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Cannot remove your own admin role"
+    db.refresh(admin_user)
+    assert admin_user.is_superuser is True
+
+
+def test_admin_can_remove_another_admins_role(admin_client, db, normal_user):
+    normal_user.is_superuser = True
+    db.commit()
+
+    response = admin_client.patch(
+        f"/api/users/{normal_user.id}",
+        json={"email": normal_user.email, "is_superuser": False},
+    )
+
+    assert response.status_code == 200
+    db.refresh(normal_user)
+    assert normal_user.is_superuser is False
