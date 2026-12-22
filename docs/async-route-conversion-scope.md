@@ -93,10 +93,11 @@ Batches, busiest pages first. Run the related tests after each batch.
 - [x] `routers/opds.py` (12), in 0.1.51
 - [x] `api/libraries.py` (17), `api/users.py` (12), in 0.1.53
 - [ ] `routers/admin.py` (20), `api/reports.py` (7), `api/jobs.py` (5), `api/tasks.py` (3), `api/stats.py` (4)
-- [ ] The rest of `app/api/`: bookmarks, reading lists, collections, saved searches, auth, search, batch, people, CBL sources (26)
+- [ ] The rest of `app/api/`: bookmarks, reading lists, collections, saved searches, auth, search suggestions, batch, people, CBL sources (25)
 - [x] `api/insights.py` (3), converted early with the chemistry query speed-up
 - [x] `api/timelines.py` (2), converted early with the timeline query speed-up
 - [x] `get_version_check` (`stats.py`), now plain `def` after the release notification work
+- [x] `quick_search` (`api/search.py`), converted early with the Omnibox in 0.1.53
 - [ ] The 7 CBL and upload routes from the table above
 - [ ] Full test suite
 

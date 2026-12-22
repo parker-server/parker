@@ -126,7 +126,8 @@ https://github.com/parker-server/parker/wiki/Getting-Started
   - The Advanced Search address follows the current search, so Back from a result restores it and searches can be bookmarked or shared
   - Saved searches → Smart Lists
   - Secure autocomplete
-  - Navbar quick search matches every typed word in any order, ignoring punctuation (e.g. "brother lono 100 bullets" finds "100 Bullets: Brother Lono"), with the closest matches listed first, and a "See all matching series" link that opens Advanced Search in Series mode
+  - Omnibox: click the navbar search or press Ctrl+K for a large search panel (full screen on phones) that finds series, issues by title, creators, characters, teams, locations, collections, reading lists and stacks, with covers, filters by type, arrow-key navigation, and recently opened results
+  - The Omnibox matches every typed word in any order, ignoring punctuation (e.g. "brother lono 100 bullets" finds "100 Bullets: Brother Lono"), with the closest matches listed first, and a "See all matching series" link that opens Advanced Search in Series mode
 
 - **OPDS Support**
   - OPDS 1.2 compliant feeds
