@@ -1,6 +1,12 @@
 [
   {
     "version": "0.1.53",
+    "audience": "all",
+    "title": "A bigger, better search",
+    "body": "Click the search box at the top, or press Ctrl+K, to open the new search panel. It shows covers, finds single issues by title, and lets you narrow results to series, people, characters and more. On phones, tap the search icon in the top bar to search on the full screen. Things you opened recently are waiting there next time."
+  },
+  {
+    "version": "0.1.53",
     "audience": "admin",
     "title": "Accounts lock after repeated wrong passwords",
     "body": "After 5 wrong passwords in a row, from the sign-in page or an OPDS reader, Parker now locks that account for 15 minutes, so nobody can keep guessing. Change both numbers, or turn lockout off, under Settings > Security. A locked account shows a Locked badge in Users, with an Unlock button to let them back in early. Turning off Account Active in Users now really does block that person: they are signed out and can't sign in or use OPDS.",

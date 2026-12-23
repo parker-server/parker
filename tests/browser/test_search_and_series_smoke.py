@@ -601,10 +601,9 @@ def test_quick_search_see_all_series_opens_series_mode_search(page, browser_serv
     page.goto(f"{browser_server['base_url']}/", wait_until="networkidle")
 
     # Words out of order still match, as in quick search
-    page.locator("nav input[type='search']").first.fill("series smoke")
-    see_all = page.locator("nav [data-quick-search-all-series]").first
-    see_all.wait_for()
-    see_all.click()
+    page.locator("[data-omnibox-open='desktop']").click()
+    page.locator("[data-omnibox] input").fill("series smoke")
+    page.get_by_role("option", name="See all matching series").click()
 
     page.wait_for_url("**/search?*result_mode=series*")
     _series_result_card(page, browser_server).wait_for()
@@ -640,10 +639,9 @@ def test_quick_search_advanced_link_matches_words_in_any_order(page, browser_ser
     seed = browser_server["seed"]
     page.goto(f"{browser_server['base_url']}/", wait_until="networkidle")
 
-    page.locator("nav input[type='search']").first.fill("series: smoke")
-    advanced = page.locator("nav [data-quick-search-advanced]").first
-    advanced.wait_for()
-    advanced.click()
+    page.locator("[data-omnibox-open='desktop']").click()
+    page.locator("[data-omnibox] input").fill("series: smoke")
+    page.get_by_role("link", name='Advanced Search for "series: smoke"').click()
 
     page.wait_for_url("**/search?*filters=*")
     results = page.locator("div[x-show='hasSearched']")
@@ -653,6 +651,107 @@ def test_quick_search_advanced_link_matches_words_in_any_order(page, browser_ser
     rules = page.locator(".space-y-4 > div")
     assert rules.count() == 2
     assert [rules.nth(i).locator("span.bg-blue-600 > span").inner_text() for i in range(2)] == ["series", "smoke"]
+
+
+def _open_omnibox(page, query=""):
+    page.locator("[data-omnibox-open='desktop']").click()
+    omnibox = page.locator("[data-omnibox]")
+    omnibox.wait_for(state="visible")
+    if query:
+        omnibox.locator("input").fill(query)
+    return omnibox
+
+
+@pytest.mark.browser
+def test_omnibox_filter_shows_one_kind_of_result(page, browser_server):
+    seed = browser_server["seed"]
+    page.goto(f"{browser_server['base_url']}/", wait_until="networkidle")
+    omnibox = _open_omnibox(page, "smoke")
+    omnibox.get_by_role("group", name="People").wait_for()
+
+    omnibox.get_by_role("button", name="Issues").click()
+    omnibox.get_by_role("group", name="People").wait_for(state="hidden")
+    issue = omnibox.get_by_role("option", name=seed["active_comic_title"])
+    assert f"{seed['series_name']} #{seed['active_comic_number']}" in issue.inner_text()
+    assert omnibox.get_by_role("button", name="Issues").get_attribute("aria-pressed") == "true"
+
+    issue.click()
+    page.wait_for_url(f"**/comics/{seed['active_comic_id']}")
+
+
+@pytest.mark.browser
+def test_omnibox_says_when_nothing_matches_and_offers_advanced_search(page, browser_server):
+    page.goto(f"{browser_server['base_url']}/", wait_until="networkidle")
+    omnibox = _open_omnibox(page, "zzqx")
+
+    omnibox.get_by_text('Nothing found for "zzqx"').wait_for()
+    omnibox.get_by_role("link", name='Advanced Search for "zzqx"').click()
+    page.wait_for_url("**/search?*filters=*zzqx*")
+
+
+@pytest.mark.browser
+def test_omnibox_ignores_slow_results_for_an_older_search(page, browser_server):
+    seed = browser_server["seed"]
+    page.goto(f"{browser_server['base_url']}/", wait_until="networkidle")
+    held = []
+    page.route("**/api/search/quick?q=Casey*", lambda route: held.append(route))
+
+    omnibox = _open_omnibox(page)
+    with page.expect_request("**/api/search/quick?q=Casey*"):
+        omnibox.locator("input").fill("Casey")
+    omnibox.locator("input").fill("Crossover")
+    result = omnibox.get_by_role("option", name=seed["reading_list_name"])
+    result.wait_for()
+
+    with page.expect_response("**/api/search/quick?q=Casey*") as response:
+        held[0].continue_()
+    response.value.finished()
+    page.wait_for_timeout(100)
+    assert result.is_visible()
+    assert omnibox.get_by_role("option", name="Casey Smoke").count() == 0
+
+
+@pytest.mark.browser
+def test_omnibox_remembers_recent_results_for_each_user(page, browser_server):
+    seed = browser_server["seed"]
+    page.goto(f"{browser_server['base_url']}/", wait_until="networkidle")
+    omnibox = _open_omnibox(page, "Crossover")
+    omnibox.get_by_role("option", name=seed["reading_list_name"]).click()
+    page.wait_for_url(f"**/reading-lists/{seed['reading_list_id']}")
+
+    omnibox = _open_omnibox(page)
+    recent_item = omnibox.get_by_role("group", name="Recently opened").get_by_role("option")
+    recent_item.wait_for()
+    assert seed["reading_list_name"] in recent_item.inner_text()
+    assert "Reading List" in recent_item.inner_text()
+    assert recent_item.get_attribute("href").endswith(f"/reading-lists/{seed['reading_list_id']}")
+
+    omnibox.get_by_role("group", name="Recent searches").get_by_role("option", name="Crossover").click()
+    assert omnibox.locator("input").input_value() == "Crossover"
+    omnibox.get_by_role("group", name="Reading Lists").wait_for()
+    omnibox.get_by_role("button", name="Clear search").click()
+
+    # Someone else signed in on the same browser doesn't see them
+    page.evaluate(
+        """
+        () => window.parker.storage.setString(
+            'token', `x.${btoa(JSON.stringify({ sub: 'someone-else', exp: 9999999999 }))}.x`
+        )
+        """
+    )
+    page.keyboard.press("Escape")
+    omnibox = _open_omnibox(page)
+    omnibox.get_by_text("Find series, issues, creators").wait_for()
+    assert omnibox.get_by_role("option").count() == 0
+
+    page.evaluate("() => window.parker.storage.remove('token')")
+    page.keyboard.press("Escape")
+    omnibox = _open_omnibox(page)
+    omnibox.get_by_role("button", name="Clear recent").click()
+    omnibox.get_by_text("Find series, issues, creators").wait_for()
+    page.reload(wait_until="networkidle")
+    omnibox = _open_omnibox(page)
+    omnibox.get_by_text("Find series, issues, creators").wait_for()
 
 
 def _url_params(page):

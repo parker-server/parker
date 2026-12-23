@@ -1071,11 +1071,11 @@ def test_search_widget_people_results_use_person_detail_handoff(auth_client):
 
     assert response.status_code == 200
     body = response.text
-    assert 'personSearchHref(item)' in body
+    assert 'rowHref(row)' in body
     assert 'field=writer&value=${encodeURIComponent(item.name)}&operator=contains' not in body
 
     widget = Path("app/templates/partials/search_widget.html").read_text(encoding="utf-8")
-    assert "People" in widget
+    assert 'data-omnibox-icon="people"' in widget
     for icon_name in [
         "archive",
         "book-open",
@@ -1103,7 +1103,7 @@ def test_search_widget_people_results_use_person_detail_handoff(auth_client):
 def test_search_widget_people_results_target_person_pages():
     script = Path("static/js/app.js").read_text(encoding="utf-8")
 
-    assert "window.parker.route('pages.person_detail', { person_id: item.id })" in script
+    assert "case 'people': return route('pages.person_detail', { person_id: row.id });" in script
     assert "creatorRoleFields" not in script
 
 

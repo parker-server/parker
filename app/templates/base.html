@@ -7,6 +7,8 @@
     {% set configured_instance_name = (get_system_setting("general.app_name", "Parker") or "")|trim %}
     {% set instance_name = configured_instance_name or "Parker" %}
 
+    {% from "partials/lucide_icon.html" import lucide_icon %}
+
     {# Used for including context-sensitive path data #}
     {% from "partials/config_context.html" import config_context %}
     {{ config_context(request, base_url) }}
@@ -152,9 +154,28 @@
                     {% include "partials/notification_bell.html" %}
                     {% endif %}
 
-                    <div class="hidden md:block relative w-56 xl:w-80">
-                        {% include "partials/search_widget.html" %}
-                    </div>
+                    <button
+                        type="button"
+                        @click="$dispatch('open-omnibox')"
+                        class="md:hidden p-2 rounded-full text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
+                        aria-haspopup="dialog"
+                        aria-label="Search library"
+                        data-omnibox-open="mobile"
+                    >
+                        {{ lucide_icon("search", "h-5 w-5") }}
+                    </button>
+
+                    <button
+                        type="button"
+                        @click="$dispatch('open-omnibox')"
+                        class="hidden md:flex items-center gap-2 w-56 xl:w-80 px-3 py-2 bg-gray-700 hover:bg-gray-600 text-gray-400 hover:text-gray-200 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 transition-colors"
+                        aria-haspopup="dialog"
+                        data-omnibox-open="desktop"
+                    >
+                        {{ lucide_icon("search", "h-5 w-5 flex-shrink-0") }}
+                        <span class="flex-1 text-left truncate">Search library...</span>
+                        <kbd class="flex-shrink-0 rounded border border-gray-500 px-1.5 text-xs font-sans">Ctrl+K</kbd>
+                    </button>
 
                     <div class="flex items-center border-l border-gray-700 pl-3 ml-1">
                         <template x-if="window.parker.storage.has('token')">
@@ -205,11 +226,6 @@
                 <template x-if="isAdmin">
                     <a href="{{ url('/admin') }}" class="block px-4 py-2 text-base font-medium text-gray-300 hover:text-white hover:bg-gray-800 rounded-md">Admin</a>
                 </template>
-                <div class="px-4 pt-4 pb-2">
-                    <div class="relative">
-                        {% include "partials/search_widget.html" %}
-                    </div>
-                </div>
             </div>
         </div>
     </nav>
@@ -223,6 +239,7 @@
         </div>
 
     {% block global_modals %}
+    {% include "partials/search_widget.html" %}
     {% include "partials/add_pull_list_modal.html" %}
     {% include "partials/add_cover_mural_modal.html" %}
     {% include "partials/selection_widget.html" %}

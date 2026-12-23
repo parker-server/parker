@@ -33,7 +33,7 @@ from app.models.tags import Character, Genre
 from app.models.user import User
 from app.routers import pages as pages_router
 
-from tests.factories import create_library_with_root
+from tests.factories import create_library_with_root, create_search_index
 
 PNG_PIXEL_BYTES = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9sZVE70AAAAASUVORK5CYII="
@@ -62,6 +62,8 @@ def browser_db_factory(tmp_path_factory):
     session_local = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
     Base.metadata.create_all(bind=engine)
+    with engine.begin() as connection:
+        create_search_index(connection)
     yield session_local
     Base.metadata.drop_all(bind=engine)
     engine.dispose()

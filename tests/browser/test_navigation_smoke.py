@@ -502,13 +502,9 @@ def test_quick_search_navigates_to_reading_list(page, browser_server):
     seed = browser_server["seed"]
     page.goto(f"{browser_server['base_url']}/", wait_until="networkidle")
 
-    search_input = page.locator("nav input[type='search']").first
-    search_input.fill("Crossover")
-
-    page.locator("text=Reading Lists").first.wait_for()
-    result_link = page.get_by_role("link", name=seed["reading_list_name"]).first
-    result_link.wait_for()
-    result_link.click()
+    page.locator("[data-omnibox-open='desktop']").click()
+    page.locator("[data-omnibox] input").fill("Crossover")
+    page.get_by_role("group", name="Reading Lists").get_by_role("option", name=seed["reading_list_name"]).click()
 
     page.wait_for_url(f"**/reading-lists/{seed['reading_list_id']}")
     page.get_by_role("heading", name=seed["reading_list_name"]).wait_for()

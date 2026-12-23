@@ -2,35 +2,59 @@ import pytest
 
 
 @pytest.mark.browser
-def test_ctrl_k_focuses_search_and_escape_closes_quick_results(page, browser_server):
+def test_ctrl_k_opens_omnibox_and_escape_closes_it(page, browser_server):
     page.goto(f"{browser_server['base_url']}/", wait_until="networkidle")
+    omnibox = page.locator("[data-omnibox]")
+    search_input = omnibox.locator("input")
+    assert omnibox.is_hidden()
 
     page.keyboard.press("Control+k")
-    page.wait_for_function(
-        """
-        () => {
-            const input = document.querySelector('nav input[type="search"]');
-            return document.activeElement === input;
-        }
-        """
-    )
+    omnibox.wait_for(state="visible")
+    assert search_input.evaluate("input => document.activeElement === input")
 
-    search_input = page.locator("nav input[type='search']").first
     search_input.fill("Crossover")
-    result_link = page.get_by_role("link", name=browser_server["seed"]["reading_list_name"]).first
-    result_link.wait_for()
+    page.get_by_role("option", name=browser_server["seed"]["reading_list_name"]).wait_for()
 
     search_input.press("Escape")
-    page.wait_for_function(
-        """
-        () => {
-            const quickSearch = [...document.querySelectorAll('[x-data="quickSearch()"]')]
-                .find((el) => el.offsetParent !== null);
-            const state = quickSearch?._x_dataStack?.[0];
-            return state?.query === 'Crossover' && state?.isOpen === false;
-        }
-        """
-    )
+    omnibox.wait_for(state="hidden")
+
+    # Reopening brings the search back, selected so typing replaces it
+    page.keyboard.press("Control+k")
+    omnibox.wait_for(state="visible")
+    assert search_input.input_value() == "Crossover"
+    page.keyboard.type("Casey")
+    assert search_input.input_value() == "Casey"
+
+
+@pytest.mark.browser
+def test_omnibox_arrow_keys_and_enter_open_a_result(page, browser_server):
+    seed = browser_server["seed"]
+    page.goto(f"{browser_server['base_url']}/", wait_until="networkidle")
+    page.keyboard.press("Control+k")
+    page.keyboard.type("smoke")
+
+    series_row = page.get_by_role("option", name=seed["series_name"], exact=False).first
+    series_row.wait_for()
+    assert series_row.get_attribute("aria-selected") == "true"
+
+    # Series, See all matching series, then the issues whose title matches
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("ArrowDown")
+    selected = page.locator("[data-omnibox-row][aria-selected='true']")
+    assert selected.count() == 1
+    assert selected.get_attribute("data-omnibox-row") == "issues"
+    assert page.locator("[data-omnibox] input").get_attribute("aria-activedescendant") == selected.get_attribute("id")
+
+    # Up from the first row wraps to the last one
+    page.keyboard.press("ArrowUp")
+    page.keyboard.press("ArrowUp")
+    assert series_row.get_attribute("aria-selected") == "true"
+    page.keyboard.press("ArrowUp")
+    assert series_row.get_attribute("aria-selected") == "false"
+    page.keyboard.press("ArrowDown")
+
+    page.keyboard.press("Enter")
+    page.wait_for_url(f"**/series/{seed['series_id']}")
 
 
 @pytest.mark.browser

@@ -5,19 +5,32 @@ from app.services.settings_service import SettingsService
 
 
 @pytest.mark.browser
-def test_mobile_menu_exposes_navigation_and_quick_search(mobile_page, browser_server):
-    seed = browser_server["seed"]
+def test_mobile_menu_exposes_navigation(mobile_page, browser_server):
     mobile_page.goto(f"{browser_server['base_url']}/", wait_until="networkidle")
 
     mobile_page.locator("nav button.lg\\:hidden").click()
-    mobile_page.get_by_role("link", name="Reading Lists").wait_for()
+    mobile_page.get_by_role("link", name="Reading Lists").click()
 
-    search_input = mobile_page.locator("nav input[type='search']").nth(1)
-    search_input.fill("Crossover")
+    mobile_page.wait_for_url("**/reading-lists")
 
-    result_link = mobile_page.get_by_role("link", name=seed["reading_list_name"]).first
-    result_link.wait_for()
-    result_link.click()
+
+@pytest.mark.browser
+def test_mobile_omnibox_fills_the_screen_and_opens_a_result(mobile_page, browser_server):
+    seed = browser_server["seed"]
+    mobile_page.goto(f"{browser_server['base_url']}/", wait_until="networkidle")
+
+    mobile_page.locator("[data-omnibox-open='mobile']").tap()
+    omnibox = mobile_page.locator("[data-omnibox]")
+    omnibox.wait_for(state="visible")
+    assert omnibox.bounding_box() == {"x": 0, "y": 0, "width": 390, "height": 844}
+    assert omnibox.locator("input").evaluate("input => document.activeElement === input")
+
+    omnibox.get_by_role("button", name="Cancel").tap()
+    omnibox.wait_for(state="hidden")
+
+    mobile_page.locator("[data-omnibox-open='mobile']").tap()
+    omnibox.locator("input").fill("Crossover")
+    mobile_page.get_by_role("option", name=seed["reading_list_name"]).tap()
 
     mobile_page.wait_for_url(f"**/reading-lists/{seed['reading_list_id']}")
     mobile_page.get_by_role("heading", name=seed["reading_list_name"]).wait_for()

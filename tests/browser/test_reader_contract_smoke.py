@@ -92,12 +92,9 @@ def test_quick_search_person_result_opens_person_page(page, browser_server):
     seed = browser_server["seed"]
     page.goto(f"{browser_server['base_url']}/", wait_until="networkidle")
 
-    search_input = page.locator("nav input[type='search']").first
-    search_input.fill("Casey")
-
-    person_link = page.get_by_role("link", name="Casey Smoke").first
-    person_link.wait_for()
-    person_link.click()
+    page.locator("[data-omnibox-open='desktop']").click()
+    page.locator("[data-omnibox] input").fill("Casey")
+    page.get_by_role("option", name="Casey Smoke").click()
 
     page.wait_for_url(f"**/people/{seed['writer_id']}")
     page.get_by_role("heading", name="Casey Smoke").wait_for()

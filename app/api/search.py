@@ -1,7 +1,9 @@
+import logging
 import re
 from fastapi import APIRouter, Depends, Query
-from typing import List, Annotated, Optional
-from sqlalchemy import and_, case, func, not_
+from typing import List, Annotated, Literal, Optional
+from sqlalchemy import and_, case, func, not_, text
+from sqlalchemy.exc import DatabaseError
 from sqlalchemy.orm import Query as SqlQuery
 
 from app.api.deps import SessionDep, CurrentUser
@@ -13,9 +15,17 @@ from app.models.credits import Person, ComicCredit
 from app.models.collection import Collection, CollectionItem
 from app.models.reading_list import ReadingList, ReadingListItem
 from app.models.pull_list import PullList, PullListItem
-from app.core.comic_helpers import get_series_age_restriction, get_banned_comic_condition
+from app.core.comic_helpers import (filter_series_query_to_user, get_banned_comic_condition,
+                                    get_series_age_restriction, get_smart_covers_by_series, get_thumbnail_url)
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+QuickSearchGroup = Literal[
+    "series", "issues", "collections", "reading_lists", "people",
+    "characters", "teams", "locations", "pull_lists",
+]
 
 def _get_allowed_library_ids(user) -> Optional[List[int]]:
     """Returns list of allowed IDs, or None if superuser (all allowed)"""
@@ -236,88 +246,133 @@ async def get_search_suggestions(
     return [r[0] for r in results if r[0]]
 
 
+def _quick_search_series(db: SessionDep, series_list: List[Series]) -> List[dict]:
+    """Adds the start year, issue count and cover shown next to each series."""
+    if not series_list:
+        return []
+
+    details = {
+        row.series_id: row
+        for row in (
+            db.query(
+                Volume.series_id,
+                func.min(case((Comic.year > 0, Comic.year))).label("start_year"),
+                func.count(Comic.id).label("issue_count"),
+            )
+            .join(Comic, Comic.volume_id == Volume.id)
+            .filter(Volume.series_id.in_([s.id for s in series_list]))
+            .group_by(Volume.series_id)
+            .all()
+        )
+    }
+    covers = get_smart_covers_by_series(
+        db.query(Comic).join(Volume).join(Series),
+        {s.id: s.name for s in series_list},
+    )
+
+    results = []
+    for s in series_list:
+        detail = details.get(s.id)
+        cover = covers.get(s.id)
+        results.append({
+            "id": s.id,
+            "name": s.name,
+            "year": detail.start_year if detail else None,
+            "issue_count": detail.issue_count if detail else 0,
+            "thumbnail_path": get_thumbnail_url(cover.id, cover.updated_at) if cover else None,
+        })
+    return results
+
+
+def _quick_search_issues(db: SessionDep, user: CurrentUser, q: str, limit: int) -> List[dict]:
+    """
+    Finds issues by title through the full-text index. Every word must start a word in the
+    title or series name, with at least one in the title, so "batman joke" finds
+    "Batman: The Killing Joke" but "batman" doesn't list every Batman issue.
+    """
+    words = re.findall(r"[^\W_]+", q)
+    if not words:
+        return []
+
+    terms = [f'"{word}"*' for word in words]
+    all_words = " AND ".join(f"{{title series}} : {term}" for term in terms)
+    match = f"{all_words} AND {{title}} : ({' OR '.join(terms)})"
+
+    query = (
+        db.query(Comic.id, Comic.number, Comic.title, Comic.year, Comic.updated_at, Series.name.label("series_name"))
+        .join(Volume, Comic.volume_id == Volume.id)
+        .join(Series, Volume.series_id == Series.id)
+        .filter(Comic.id.in_(text("SELECT rowid FROM comics_fts WHERE comics_fts MATCH :issue_match")))
+        .params(issue_match=match)
+    )
+    query = filter_series_query_to_user(query, user)
+
+    try:
+        rows = query.order_by(*_closest_match_order(Comic.title, q), Series.name, Comic.id).limit(limit).all()
+    except DatabaseError:
+        # A missing or damaged full-text index shouldn't take the other groups down with it.
+        logger.exception("Quick search could not read the full-text index")
+        return []
+
+    return [
+        {
+            "id": row.id,
+            "name": row.title,
+            "series_name": row.series_name,
+            "number": row.number,
+            "year": row.year,
+            "thumbnail_path": get_thumbnail_url(row.id, row.updated_at),
+        }
+        for row in rows
+    ]
+
+
 @router.get("/quick", name="quick_search")
-async def quick_search(
+def quick_search(
         db: SessionDep,
         current_user: CurrentUser,
-        q: str = Query(..., min_length=2)
+        q: str = Query(..., min_length=2),
+        group: Annotated[Optional[List[QuickSearchGroup]], Query()] = None,
+        limit: Annotated[int, Query(ge=1, le=25)] = 5,
 ):
     """
-    Multi-model segmented search for Navbar autocomplete.
+    Multi-model segmented search for the Omnibox.
+    `group` limits the search to some groups (repeat it for several); by default all are searched.
     OPTIMIZED: Added distinct() to get_scoped_results to fix duplicate results.
     Secured
     """
-    limit = 5
     allowed_ids = _get_allowed_library_ids(current_user)
-
     results = {}
+
+    def wanted(name: str) -> bool:
+        return not group or name in group
 
     # Helper for quick search queries
     def get_scoped_results(model, name_col):
         base = db.query(model).filter(_words_match_condition(name_col, q))
+        if model == PullList:
+            base = base.filter(PullList.user_id == current_user.id)
         # OPTIMIZATION: distinct() is crucial here because _apply_security_scopes
         # joins to 'comics'. Without distinct, we get one row per comic appearance.
         scoped = _apply_security_scopes(base, model, current_user, allowed_ids).distinct()
         return scoped.order_by(*_closest_match_order(name_col, q)).limit(limit).all()
 
-    # 1. Series (Scoped to User)
-    series_objs = get_scoped_results(Series, Series.name)
-    series_ids = [s.id for s in series_objs]
-    series_years = {}
-    if series_ids:
-        series_years = {
-            row.series_id: row.start_year
-            for row in (
-                db.query(
-                    Volume.series_id,
-                    func.min(Comic.year).label("start_year"),
-                )
-                .join(Comic, Comic.volume_id == Volume.id)
-                .filter(
-                    Volume.series_id.in_(series_ids),
-                    Comic.year != None,
-                    Comic.year > 0,
-                )
-                .group_by(Volume.series_id)
-                .all()
-            )
-        }
-    results["series"] = [{"id": s.id, "name": s.name, "year": series_years.get(s.id)} for s in series_objs]
+    if wanted("series"):
+        results["series"] = _quick_search_series(db, get_scoped_results(Series, Series.name))
 
-    # 2. Collections
-    collections_objs = get_scoped_results(Collection, Collection.name)
-    results["collections"] = [{"id": c.id, "name": c.name} for c in collections_objs]
+    if wanted("issues"):
+        results["issues"] = _quick_search_issues(db, current_user, q, limit)
 
-    # 3. Reading Lists
-    lists_objs = get_scoped_results(ReadingList, ReadingList.name)
-    results["reading_lists"] = [{"id": l.id, "name": l.name} for l in lists_objs]
-
-    # 4. People (Creators)
-    people_objs = get_scoped_results(Person, Person.name)
-    results["people"] = [{"id": p.id, "name": p.name} for p in people_objs]
-
-    # 5. Tags
-    chars_objs = get_scoped_results(Character, Character.name)
-    results["characters"] = [{"id": c.id, "name": c.name} for c in chars_objs]
-
-    teams_objs = get_scoped_results(Team, Team.name)
-    results["teams"] = [{"id": t.id, "name": t.name} for t in teams_objs]
-
-    locs_objs = get_scoped_results(Location, Location.name)
-    results["locations"] = [{"id": l.id, "name": l.name} for l in locs_objs]
-
-    # 6. Pull Lists
-    base_pull = db.query(PullList).filter(_words_match_condition(PullList.name, q),
-                                          PullList.user_id == current_user.id)
-
-
-    pull_list_objs = (
-        _apply_security_scopes(base_pull, PullList, current_user, allowed_ids)
-        .order_by(*_closest_match_order(PullList.name, q))
-        .limit(limit)
-        .all()
-    )
-
-    results['pull_lists'] = [{"id": p.id, "name": p.name} for p in pull_list_objs]
+    for name, model in (
+        ("collections", Collection),
+        ("reading_lists", ReadingList),
+        ("people", Person),
+        ("characters", Character),
+        ("teams", Team),
+        ("locations", Location),
+        ("pull_lists", PullList),
+    ):
+        if wanted(name):
+            results[name] = [{"id": item.id, "name": item.name} for item in get_scoped_results(model, model.name)]
 
     return results

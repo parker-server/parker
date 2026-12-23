@@ -1,4 +1,9 @@
-from app.api.search import _get_allowed_library_ids
+import inspect
+
+import pytest
+from sqlalchemy import text
+
+from app.api.search import _get_allowed_library_ids, quick_search
 from app.models.collection import Collection, CollectionItem
 from app.models.comic import Volume
 from app.models.credits import ComicCredit, Person
@@ -7,7 +12,16 @@ from app.models.reading_list import ReadingList, ReadingListItem
 from app.models.series import Series
 from app.models.tags import Character, Genre, Location, Team
 from app.models.user import User
-from tests.factories import create_comic, create_library_with_root
+from tests.factories import create_comic, create_library_with_root, create_search_index
+
+
+@pytest.fixture
+def search_index(db):
+    create_search_index(db.connection())
+    db.commit()
+    yield
+    db.execute(text("DROP TABLE comics_fts"))
+    db.commit()
 
 
 def _seed_search_fixture(db, normal_user):
@@ -337,3 +351,92 @@ def test_quick_search_lists_closest_matches_first(admin_client, db):
 
     assert len(names) == 5
     assert names[:3] == ["Captain America", "Captain America: Sam Wilson", "All-New Captain America"]
+
+
+def test_quick_search_series_include_issue_count_and_cover(auth_client, db, normal_user):
+    _seed_search_fixture(db, normal_user)
+
+    series = auth_client.get("/api/search/quick?q=FindMe").json()["series"][0]
+
+    assert series["issue_count"] == 2
+    assert series["thumbnail_path"].startswith("/api/comics/")
+
+
+def test_quick_search_issues_respect_library_access_and_age_rating(auth_client, db, normal_user, search_index):
+    _seed_search_fixture(db, normal_user)
+
+    issues = auth_client.get("/api/search/quick?q=FindMe").json()["issues"]
+
+    assert [issue["name"] for issue in issues] == ["FindMe Safe #1", "FindMe Safe #2"]
+    assert issues[0]["series_name"] == "FindMe Safe Series"
+    assert issues[0]["number"] == "1"
+    assert issues[0]["year"] == 1984
+    assert issues[0]["thumbnail_path"].startswith(f"/api/comics/{issues[0]['id']}/thumbnail")
+
+
+def test_quick_search_superuser_sees_all_issues(admin_client, db, normal_user, search_index):
+    _seed_search_fixture(db, normal_user)
+
+    issues = admin_client.get("/api/search/quick?q=FindMe").json()["issues"]
+
+    assert {issue["name"] for issue in issues} == {
+        "FindMe Safe #1", "FindMe Safe #2", "FindMe Banned", "FindMe Hidden",
+    }
+
+
+def test_quick_search_issues_match_title_with_series_words(admin_client, db, search_index):
+    library = create_library_with_root(db, "Issue Search Library", "/tmp/issue-search")
+    series = Series(name="Batman", library_id=library.id)
+    db.add(series)
+    db.flush()
+    volume = Volume(series_id=series.id, volume_number=1)
+    db.add(volume)
+    db.flush()
+    for number, title in (("1", "The Killing Joke"), ("2", "Night of the Stalker"), ("3", None)):
+        create_comic(db, volume, library.active_root, f"batman-{number}.cbz",
+                     filename=f"batman-{number}.cbz", number=number, title=title)
+    db.commit()
+
+    def issue_titles(q):
+        response = admin_client.get("/api/search/quick", params={"q": q, "group": "issues"})
+        assert response.status_code == 200
+        return [issue["name"] for issue in response.json()["issues"]]
+
+    assert issue_titles("killing joke") == ["The Killing Joke"]
+    assert issue_titles("joke batman") == ["The Killing Joke"]
+    assert issue_titles("stalk") == ["Night of the Stalker"]
+    # The series name alone belongs to the series result, not to every one of its issues.
+    assert issue_titles("batman") == []
+    # Full-text query syntax in the search is treated as plain words.
+    assert issue_titles('killing" AND (joke*') == []
+    assert issue_titles('"killing" (joke*') == ["The Killing Joke"]
+    assert issue_titles("--") == []
+
+
+def test_quick_search_still_answers_without_full_text_index(admin_client, db):
+    _add_series_with_comic(db, ["Captain Marvel"])
+
+    payload = admin_client.get("/api/search/quick?q=captain").json()
+
+    assert [row["name"] for row in payload["series"]] == ["Captain Marvel"]
+    assert payload["issues"] == []
+
+
+def test_quick_search_group_and_limit(admin_client, db):
+    _add_series_with_comic(db, [f"Captain Number {number}" for number in range(8)])
+
+    assert len(_quick_series_names(admin_client, "captain")) == 5
+
+    response = admin_client.get("/api/search/quick?q=captain&group=series&group=people&limit=25")
+    assert response.status_code == 200
+    payload = response.json()
+    assert set(payload) == {"series", "people"}
+    assert len(payload["series"]) == 8
+
+    assert admin_client.get("/api/search/quick?q=captain&group=unknown").status_code == 422
+    assert admin_client.get("/api/search/quick?q=captain&limit=26").status_code == 422
+
+
+def test_quick_search_is_sync_so_it_runs_in_the_threadpool():
+    # An async route would run its blocking queries on the event loop and stall the whole worker.
+    assert not inspect.iscoroutinefunction(quick_search)

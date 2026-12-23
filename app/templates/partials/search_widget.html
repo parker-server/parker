@@ -1,140 +1,153 @@
 {% from "partials/lucide_icon.html" import lucide_icon %}
 
-<div class="relative w-full" x-data="quickSearch()">
+{# Row icons are drawn once here so rows built in the browser can reuse them. #}
+<template data-omnibox-icon="series">{{ lucide_icon("library", "h-5 w-5 text-blue-fixed-300") }}</template>
+<template data-omnibox-icon="issues">{{ lucide_icon("book-open", "h-5 w-5 text-blue-fixed-300") }}</template>
+<template data-omnibox-icon="collections">{{ lucide_icon("archive", "h-5 w-5 text-purple-300") }}</template>
+<template data-omnibox-icon="reading_lists">{{ lucide_icon("book-open", "h-5 w-5 text-green-300") }}</template>
+<template data-omnibox-icon="pull_lists">{{ lucide_icon("archive", "h-5 w-5 text-yellow-300") }}</template>
+<template data-omnibox-icon="people">{{ lucide_icon("user", "h-5 w-5 text-cyan-300") }}</template>
+<template data-omnibox-icon="characters">{{ lucide_icon("mask", "h-5 w-5 text-blue-fixed-300") }}</template>
+<template data-omnibox-icon="teams">{{ lucide_icon("shield", "h-5 w-5 text-green-300") }}</template>
+<template data-omnibox-icon="locations">{{ lucide_icon("map-pin", "h-5 w-5 text-purple-300") }}</template>
+<template data-omnibox-icon="all_series">{{ lucide_icon("arrow-right", "h-5 w-5 text-blue-400") }}</template>
+<template data-omnibox-icon="recent_search">{{ lucide_icon("clock", "h-5 w-5 text-gray-400") }}</template>
 
-    <div class="relative">
-        <input
-            type="search"
-            x-model="query"
-            @input.debounce.300ms="fetchResults()"
-            @keydown.escape.prevent.stop="close(true)"
-            x-on:click.away="close()"
-            x-on:focus="isOpen = query.length > 1"
-            placeholder="Search library... (Ctrl+K)"
-            class="w-full px-4 py-2 bg-gray-700 text-gray-100 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 pl-10 transition-shadow"
-            autocomplete="off"
+{# A native dialog keeps focus inside, closes with the phone's Back gesture, and isn't trapped
+   inside the navbar, whose backdrop blur would otherwise contain a fixed overlay.
+   Fills the screen on phones and floats near the top from the sm breakpoint up. #}
+<dialog
+    x-data="omnibox"
+    @open-omnibox.window="open()"
+    @pagehide.window="close()"
+    @keydown.escape.prevent.stop="close()"
+    @click.self="close()"
+    aria-label="Search library"
+    data-omnibox
+    class="m-0 h-[100dvh] max-h-none w-full max-w-none bg-gray-900 text-gray-100 backdrop:bg-black/70 backdrop:backdrop-blur-sm sm:mx-auto sm:mt-[10vh] sm:h-fit sm:w-[calc(100%-2rem)] sm:max-w-2xl sm:rounded-xl sm:border sm:border-gray-700 sm:bg-gray-800 sm:shadow-2xl"
+>
+    <div class="flex h-full flex-col sm:h-auto sm:max-h-[75vh]">
+
+        <div class="flex items-center gap-3 border-b border-gray-700 px-4 py-3">
+            <span class="flex-shrink-0 text-gray-400">{{ lucide_icon("search", "h-5 w-5") }}</span>
+            <input
+                type="search"
+                x-ref="input"
+                x-model="query"
+                @input.debounce.200ms="fetchResults()"
+                @keydown.arrow-down.prevent="move(1)"
+                @keydown.arrow-up.prevent="move(-1)"
+                @keydown.enter.prevent="openActive()"
+                role="combobox"
+                aria-label="Search library"
+                aria-autocomplete="list"
+                aria-controls="omnibox-results"
+                :aria-expanded="(rows.length > 0).toString()"
+                :aria-activedescendant="rows.length > 0 ? `omnibox-row-${activeIndex}` : null"
+                placeholder="Search library..."
+                autocomplete="off"
+                autocapitalize="off"
+                spellcheck="false"
+                enterkeyhint="go"
+                class="min-w-0 flex-1 bg-transparent py-1 text-lg text-white placeholder-gray-500 focus:outline-none [&::-webkit-search-cancel-button]:hidden"
+            >
+            <div x-show="loading" x-cloak class="h-5 w-5 flex-shrink-0 animate-spin rounded-full border-b-2 border-blue-500"></div>
+            <button
+                type="button"
+                x-show="query"
+                x-cloak
+                @click="setQuery('')"
+                aria-label="Clear search"
+                class="flex-shrink-0 rounded p-1 text-gray-400 hover:text-white"
+            >
+                {{ lucide_icon("x", "h-5 w-5") }}
+            </button>
+            <button type="button" @click="close()" class="flex-shrink-0 text-sm font-medium text-gray-400 hover:text-white">
+                <span class="sm:hidden">Cancel</span>
+                <kbd class="hidden rounded border border-gray-600 px-1.5 py-0.5 text-xs font-sans sm:inline">Esc</kbd>
+            </button>
+        </div>
+
+        <div
+            x-show="isSearching"
+            x-cloak
+            role="group"
+            aria-label="Filter results"
+            class="flex flex-shrink-0 gap-2 overflow-x-auto border-b border-gray-700 px-4 py-2 sm:flex-wrap"
         >
-        <div class="absolute left-3 top-2.5 text-gray-400">
-            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-            </svg>
+            <template x-for="option in filters" :key="option.key">
+                <button
+                    type="button"
+                    @click="setFilter(option.key)"
+                    :aria-pressed="(filter === option.key).toString()"
+                    :data-omnibox-filter="option.key"
+                    :class="filter === option.key ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'"
+                    class="flex-shrink-0 rounded-full px-3 py-1 text-sm font-medium transition-colors"
+                    x-text="option.label"
+                ></button>
+            </template>
         </div>
-        <div x-show="loading" class="absolute right-3 top-2.5" style="display: none;">
-            <div class="animate-spin rounded-full h-5 w-5 border-b-2 border-blue-500"></div>
+
+        {# Scrolling the results by touch puts the phone keyboard away, so it doesn't cover them. #}
+        <div x-ref="list" @touchmove.passive="$refs.input.blur()" class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+            <div id="omnibox-results" role="listbox" aria-label="Search results">
+                <template x-for="section in sections" :key="section.key">
+                    <div role="group" :aria-label="section.label">
+                        <div aria-hidden="true" class="sticky top-0 z-10 bg-gray-900 px-4 py-2 text-xs font-bold uppercase tracking-wider text-gray-400" x-text="section.label"></div>
+                        <template x-for="row in section.rows" :key="`${row.group}-${row.id}`">
+                            <a
+                                role="option"
+                                tabindex="-1"
+                                :id="`omnibox-row-${row.index}`"
+                                :href="rowHref(row)"
+                                @click="choose(row, $event)"
+                                @mousemove="activeIndex = row.index"
+                                :aria-selected="(row.index === activeIndex).toString()"
+                                :data-omnibox-row="row.group"
+                                :class="row.index === activeIndex ? 'bg-gray-700' : ''"
+                                class="flex min-h-[2.75rem] scroll-mt-8 items-center gap-3 px-4 py-2"
+                            >
+                                <template x-if="row.thumbnail_path">
+                                    <img :src="window.parker.url(row.thumbnail_path)" alt="" loading="lazy" class="h-12 w-8 flex-shrink-0 rounded bg-gray-700 object-cover">
+                                </template>
+                                <template x-if="!row.thumbnail_path">
+                                    <span class="flex w-8 flex-shrink-0 justify-center" x-html="rowIcon(row)"></span>
+                                </template>
+                                <span class="min-w-0 flex-1">
+                                    <span
+                                        class="block truncate"
+                                        :class="row.group === 'all_series' ? 'text-sm font-semibold text-blue-400' : 'font-bold text-white'"
+                                        x-text="row.name"
+                                    ></span>
+                                    <span x-show="row.detail" class="block truncate text-xs text-gray-400" x-text="row.detail"></span>
+                                </span>
+                            </a>
+                        </template>
+                    </div>
+                </template>
+            </div>
+
+            <div role="status" class="text-center">
+                <div x-show="noResults" x-cloak class="px-4 py-10" data-omnibox-no-results>
+                    <p class="font-bold text-white">Nothing found for "<span x-text="query.trim()"></span>"</p>
+                    <p class="mt-1 text-sm text-gray-400" x-text="filter === 'all' ? 'Check the spelling, or try Advanced Search.' : 'Try the All filter to search everything.'"></p>
+                </div>
+                <p x-show="failed" x-cloak class="px-4 py-10 text-sm text-gray-400">Search isn't working right now. Try again in a moment.</p>
+            </div>
+
+            <p x-show="!isSearching && !hasRecent" class="px-4 py-10 text-center text-sm text-gray-400">
+                Find series, issues, creators, characters, teams, locations, lists and stacks.
+            </p>
+        </div>
+
+        <div class="flex flex-shrink-0 items-center justify-between gap-4 border-t border-gray-700 px-4 py-3 text-sm">
+            <span x-show="isSearching" class="hidden text-xs text-gray-400 sm:inline">&uarr;&darr; to move, Enter to open</span>
+            <button type="button" x-show="!isSearching && hasRecent" x-cloak @click="clearRecent()" class="text-gray-400 hover:text-white">
+                Clear recent
+            </button>
+            <a :href="advancedSearchHref" @click="remember()" data-quick-search-advanced class="ml-auto min-w-0 truncate font-medium text-blue-400 hover:text-blue-300">
+                Advanced Search<span x-show="isSearching"> for "<span x-text="query.trim()"></span>"</span> &rarr;
+            </a>
         </div>
     </div>
-
-    <div
-        x-show="isOpen && hasResults"
-        x-transition.opacity.duration.200ms
-        class="absolute top-full left-0 right-0 mt-2 bg-gray-800 rounded-lg shadow-2xl border border-gray-700 overflow-hidden z-50 max-h-[80vh] overflow-y-auto"
-        style="display: none;"
-    >
-        <template x-if="results.series?.length > 0">
-            <div>
-                <div class="px-4 py-2 bg-gray-900/50 text-xs font-bold text-gray-400 uppercase tracking-wider sticky top-0 backdrop-blur-sm">Series</div>
-                <template x-for="item in results.series" :key="item.id">
-                    <a :href="window.parker.route('pages.series_detail', {series_id: item.id })" class="block px-4 py-2 hover:bg-gray-700 transition-colors flex items-center gap-3 group">
-                        {{ lucide_icon("library", "h-5 w-5 flex-shrink-0 text-blue-fixed-300 group-hover:scale-110 transition-transform") }}
-                        <div class="min-w-0">
-                            <div class="font-bold text-white truncate" x-text="item.name"></div>
-                            <div class="text-xs text-gray-500" x-text="item.year || 'Series'"></div>
-                        </div>
-                    </a>
-                </template>
-                <a :href="allSeriesHref" class="block px-4 py-2 text-sm font-semibold text-blue-400 hover:bg-gray-700 hover:text-blue-300 transition-colors" data-quick-search-all-series>
-                    See all matching series &rarr;
-                </a>
-            </div>
-        </template>
-
-        <template x-if="results.collections?.length > 0">
-            <div>
-                <div class="px-4 py-2 bg-gray-900/50 text-xs font-bold text-gray-400 uppercase tracking-wider sticky top-0 backdrop-blur-sm">Collections</div>
-                <template x-for="item in results.collections" :key="item.id">
-                    <a :href="window.parker.route('pages.collection_detail', { collection_id: item.id })" class="block px-4 py-2 hover:bg-gray-700 transition-colors flex items-center gap-3 group">
-                        {{ lucide_icon("archive", "h-5 w-5 flex-shrink-0 text-purple-300 group-hover:scale-110 transition-transform") }}
-                        <div class="font-bold text-white truncate" x-text="item.name"></div>
-                    </a>
-                </template>
-            </div>
-        </template>
-
-        <template x-if="results.reading_lists?.length > 0">
-            <div>
-                <div class="px-4 py-2 bg-gray-900/50 text-xs font-bold text-gray-400 uppercase tracking-wider sticky top-0 backdrop-blur-sm">Reading Lists</div>
-                <template x-for="item in results.reading_lists" :key="item.id">
-                    <a :href="window.parker.route('pages.reading_list_detail', {reading_list_id: item.id })" class="block px-4 py-2 hover:bg-gray-700 transition-colors flex items-center gap-3 group">
-                        {{ lucide_icon("book-open", "h-5 w-5 flex-shrink-0 text-green-300 group-hover:scale-110 transition-transform") }}
-                        <div class="font-bold text-white truncate" x-text="item.name"></div>
-                    </a>
-                </template>
-            </div>
-        </template>
-
-        <template x-if="results.people?.length > 0">
-            <div>
-                <div class="px-4 py-2 bg-gray-900/50 text-xs font-bold text-gray-400 uppercase tracking-wider sticky top-0 backdrop-blur-sm">People</div>
-                <template x-for="item in results.people" :key="item.id">
-                    <a :href="personSearchHref(item)" class="block px-4 py-2 hover:bg-gray-700 transition-colors flex items-center gap-3 group">
-                        {{ lucide_icon("user", "h-5 w-5 flex-shrink-0 text-cyan-300 group-hover:scale-110 transition-transform") }}
-                        <div class="font-bold text-white truncate" x-text="item.name"></div>
-                    </a>
-                </template>
-            </div>
-        </template>
-
-        <template x-if="results.characters?.length > 0 || results.teams?.length > 0 || results.locations?.length > 0">
-            <div>
-                <div class="px-4 py-2 bg-gray-900/50 text-xs font-bold text-gray-400 uppercase tracking-wider sticky top-0 backdrop-blur-sm">Tags</div>
-
-                <template x-for="item in results.characters" :key="'char'+item.id">
-                    <a :href="window.parker.route('pages.timelines', {}, `type=character&name=${encodeURIComponent(item.name)}`)" class="block px-4 py-2 hover:bg-gray-700 transition-colors flex items-center gap-3 group">
-                        {{ lucide_icon("mask", "h-5 w-5 flex-shrink-0 text-blue-fixed-300 group-hover:scale-110 transition-transform") }}
-                        <div class="min-w-0">
-                            <div class="font-bold text-white truncate" x-text="item.name"></div>
-                            <div class="text-xs text-blue-fixed-400">Character</div>
-                        </div>
-                    </a>
-                </template>
-
-                <template x-for="item in results.teams" :key="'team'+item.id">
-                    <a :href="window.parker.route('pages.timelines', {}, `type=team&name=${encodeURIComponent(item.name)}`)" class="block px-4 py-2 hover:bg-gray-700 transition-colors flex items-center gap-3 group">
-                        {{ lucide_icon("shield", "h-5 w-5 flex-shrink-0 text-green-300 group-hover:scale-110 transition-transform") }}
-                        <div class="min-w-0">
-                            <div class="font-bold text-white truncate" x-text="item.name"></div>
-                            <div class="text-xs text-green-400">Team</div>
-                        </div>
-                    </a>
-                </template>
-
-                <template x-for="item in results.locations" :key="'loc'+item.id">
-                    <a :href="window.parker.route('pages.search', {}, `field=location&value=${encodeURIComponent(item.name)}&operator=contains`)" class="block px-4 py-2 hover:bg-gray-700 transition-colors flex items-center gap-3 group">
-                        {{ lucide_icon("map-pin", "h-5 w-5 flex-shrink-0 text-purple-300 group-hover:scale-110 transition-transform") }}
-                        <div class="min-w-0">
-                            <div class="font-bold text-white truncate" x-text="item.name"></div>
-                            <div class="text-xs text-purple-400">Location</div>
-                        </div>
-                    </a>
-                </template>
-            </div>
-        </template>
-
-        <template x-if="results.pull_lists?.length > 0">
-            <div>
-                <div class="px-4 py-2 bg-gray-900/50 text-xs font-bold text-gray-400 uppercase tracking-wider sticky top-0 backdrop-blur-sm">Stacks</div>
-                <template x-for="item in results.pull_lists" :key="item.id">
-                    <a :href="window.parker.route('pages.stack_detail', { list_id: item.id })" class="block px-4 py-2 hover:bg-gray-700 transition-colors flex items-center gap-3 group">
-                        {{ lucide_icon("archive", "h-5 w-5 flex-shrink-0 text-yellow-300 group-hover:scale-110 transition-transform") }}
-                        <div class="font-bold text-white truncate" x-text="item.name"></div>
-                    </a>
-                </template>
-            </div>
-        </template>
-
-
-        <a :href="advancedSearchHref" data-quick-search-advanced class="block px-4 py-3 bg-gray-750 text-center text-blue-400 hover:text-white hover:bg-gray-700 text-sm font-medium border-t border-gray-700">
-            Advanced Search for "<span x-text="query"></span>"
-        </a>
-    </div>
-</div>
+</dialog>
