@@ -80,7 +80,7 @@ def test_reader_incognito_does_not_persist_progress(page, browser_server):
 
     page.keyboard.press("ArrowRight")
     page.wait_for_function(
-        "document.querySelector('.reader-container')._x_dataStack[0].currentPage === 1"
+        "document.querySelector('.reader-container')?._x_dataStack?.[0].currentPage === 1"
     )
 
     progress = _get_progress(browser_server["db_factory"], seed["user_id"], seed["active_comic_id"])
