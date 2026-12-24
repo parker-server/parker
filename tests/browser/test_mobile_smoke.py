@@ -65,7 +65,7 @@ def test_mobile_reader_tap_navigation_advances_page(mobile_page, browser_server)
     mobile_page.locator(".nav-zone.right").click(position={"x": 10, "y": 200})
 
     mobile_page.wait_for_function(
-        "document.querySelector('.reader-container')._x_dataStack[0].currentPage === 1"
+        "document.querySelector('.reader-container')?._x_dataStack?.[0].currentPage === 1"
     )
     mobile_page.locator(".nav-zone.center").click()
     mobile_page.get_by_role("button", name="Close").wait_for()
@@ -90,7 +90,7 @@ def test_mobile_reader_tap_navigation_advances_page(mobile_page, browser_server)
 
     mobile_page.locator("[data-reader-toolbar-lock]").click()
     mobile_page.wait_for_function(
-        "document.querySelector('.reader-container')._x_dataStack[0].uiLocked === true"
+        "document.querySelector('.reader-container')?._x_dataStack?.[0].uiLocked === true"
     )
     mobile_page.locator("[data-reader-toolbar-menu]").wait_for(state="hidden")
 
