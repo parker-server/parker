@@ -10,9 +10,10 @@ from sqlalchemy import func, not_, and_
 
 
 from app.api.deps import SessionDep, AdminUser, CurrentUser, PaginatedResponse, PaginationParams, release_db_connection
+from app.api.pull_lists import get_visible_item_count
 from app.config import settings
 from app.core import setting_keys
-from app.core.comic_helpers import get_thumbnail_url, get_banned_comic_condition, get_series_age_restriction
+from app.core.comic_helpers import filter_series_query_to_user, get_thumbnail_url, get_banned_comic_condition
 from app.core.security import verify_password, get_password_hash, forget_password_change_status
 from app.core.themes import ACCENTS, THEMES
 from app.models.comic import Comic, Volume
@@ -144,11 +145,10 @@ def get_user_dashboard(db: SessionDep, current_user: CurrentUser):
     dashboard_payload = stats_service.get_dashboard_payload()
 
     # Security filters
-    series_age_filter = get_series_age_restriction(current_user)
     banned_condition = get_banned_comic_condition(current_user)
 
-    # === PULL LISTS (with eager loading) ===
-    pull_lists_query = db.query(PullList).options(selectinload(PullList.items)) \
+    # === PULL LISTS (with visible item counts) ===
+    pull_lists_query = db.query(PullList, get_visible_item_count(current_user).label("comic_count")) \
         .filter(PullList.user_id == current_user.id) \
         .order_by(PullList.updated_at.desc())
 
@@ -172,8 +172,7 @@ def get_user_dashboard(db: SessionDep, current_user: CurrentUser):
         ReadingProgress.current_page > 0
     )
 
-    if series_age_filter is not None:
-        recent_progress_query = recent_progress_query.filter(series_age_filter)
+    recent_progress_query = filter_series_query_to_user(recent_progress_query, current_user)
 
     recent_progress = recent_progress_query \
         .order_by(ReadingProgress.last_read_at.desc()) \
@@ -198,7 +197,7 @@ def get_user_dashboard(db: SessionDep, current_user: CurrentUser):
             "avatar_url": f"/api/users/{current_user.id}/avatar" if current_user.avatar_path else None,
             "social_insights_enabled": current_user.social_insights_enabled,
         },
-        "pull_lists": [{"id": pl.id, "name": pl.name, "count": len(pl.items)} for pl in pull_lists],
+        "pull_lists": [{"id": pl.id, "name": pl.name, "count": count or 0} for pl, count in pull_lists],
         "continue_reading": continue_reading,
         **dashboard_payload,
     }

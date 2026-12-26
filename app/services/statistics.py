@@ -11,7 +11,7 @@ from app.models.credits import Person, ComicCredit
 from app.models.reading_progress import ReadingProgress
 from app.models.tags import Character, comic_characters
 from app.models.activity_log import ActivityLog
-from app.core.comic_helpers import get_reading_time, get_banned_comic_condition, get_series_age_restriction
+from app.core.comic_helpers import get_reading_time, get_banned_comic_condition, filter_series_query_to_user
 
 
 class StatisticsService:
@@ -20,7 +20,6 @@ class StatisticsService:
         self.user = user
         self.logger = logging.getLogger(__name__)
         # Pre-cache security filters to avoid repeated calls
-        self.series_age_filter = get_series_age_restriction(self.user)
         self.banned_condition = get_banned_comic_condition(self.user)
 
     def get_dashboard_payload(self):
@@ -57,8 +56,7 @@ class StatisticsService:
             .join(Series, Volume.series_id == Series.id) \
             .filter(ReadingProgress.user_id == self.user.id)
 
-        if self.series_age_filter is not None:
-            stats_query = stats_query.filter(self.series_age_filter)
+        stats_query = filter_series_query_to_user(stats_query, self.user)
 
         stats = stats_query.first()
 
@@ -94,8 +92,7 @@ class StatisticsService:
             ReadingProgress.completed == True
         )
 
-        if self.series_age_filter is not None:
-            creator_stats = creator_stats.filter(self.series_age_filter)
+        creator_stats = filter_series_query_to_user(creator_stats, self.user)
 
         # Group, sort, and limit in SQL (more efficient than fetching all creators)
         creator_stats = creator_stats.group_by(Person.id, Person.name, ComicCredit.role) \
@@ -126,8 +123,7 @@ class StatisticsService:
             Comic.publisher.isnot(None)
         )
 
-        if self.series_age_filter is not None:
-            publisher_stats = publisher_stats.filter(self.series_age_filter)
+        publisher_stats = filter_series_query_to_user(publisher_stats, self.user)
 
         # SQL sorts and limits (more efficient - only returns 3 rows)
         top_publishers = [
@@ -152,8 +148,7 @@ class StatisticsService:
             ReadingProgress.completed == True
         )
 
-        if self.series_age_filter is not None:
-            genre_stats = genre_stats.filter(self.series_age_filter)
+        genre_stats = filter_series_query_to_user(genre_stats, self.user)
 
         # Fetch all genres (needed for total count and percentage calculation)
         genres = genre_stats.group_by(Genre.id, Genre.name).all()
@@ -189,8 +184,7 @@ class StatisticsService:
             ReadingProgress.completed == True
         )
 
-        if self.series_age_filter is not None:
-            character_stats = character_stats.filter(self.series_age_filter)
+        character_stats = filter_series_query_to_user(character_stats, self.user)
 
         # SQL sorts and limits (critical - could be 100-1000+ characters)
         top_characters = [
@@ -205,8 +199,7 @@ class StatisticsService:
             .join(Volume, Comic.volume_id == Volume.id) \
             .join(Series, Volume.series_id == Series.id)
 
-        if self.series_age_filter is not None:
-            total_comics_query = total_comics_query.filter(self.series_age_filter)
+        total_comics_query = filter_series_query_to_user(total_comics_query, self.user)
 
         total_available = total_comics_query.scalar() or 0
 
@@ -232,8 +225,7 @@ class StatisticsService:
             )
         )
 
-        if self.series_age_filter is not None:
-            series_completion_subquery = series_completion_subquery.filter(self.series_age_filter)
+        series_completion_subquery = filter_series_query_to_user(series_completion_subquery, self.user)
 
         series_completion_subquery = series_completion_subquery.group_by(Series.id).subquery()
 
@@ -245,7 +237,7 @@ class StatisticsService:
         # === HEATMAP DATA (Intensity Based) ===
         one_year_ago = datetime.now(timezone.utc) - timedelta(days=365)
 
-        # We join through to Series to apply the "Poison Pill" age filters
+        # We join through to Series to apply the library and "Poison Pill" age filters
         heatmap_query = self.db.query(
             func.date(ActivityLog.created_at).label('read_date'),
             func.sum(ActivityLog.pages_read).label('intensity')
@@ -257,9 +249,8 @@ class StatisticsService:
             ActivityLog.created_at >= one_year_ago
         )
 
-        # Apply Row-Level Security (RLS) filters if they exist
-        if self.series_age_filter is not None:
-            heatmap_query = heatmap_query.filter(self.series_age_filter)
+        # Apply Row-Level Security (RLS) filters
+        heatmap_query = filter_series_query_to_user(heatmap_query, self.user)
 
         heatmap_results = heatmap_query.group_by(func.date(ActivityLog.created_at)).all()
         heatmap_data = {row.read_date: row.intensity for row in heatmap_results}
@@ -305,8 +296,6 @@ class StatisticsService:
         year_start = f"{year}-01-01"
         year_end = f"{year}-12-31 23:59:59"
 
-        series_age_filter = get_series_age_restriction(self.user)
-
         # === BASIC YEAR STATS ===
         year_stats = self.db.query(
             func.count(func.distinct(ReadingProgress.comic_id)).label('comics_completed'),
@@ -322,8 +311,7 @@ class StatisticsService:
             ReadingProgress.last_read_at <= year_end
         )
 
-        if series_age_filter is not None:
-            year_stats = year_stats.filter(series_age_filter)
+        year_stats = filter_series_query_to_user(year_stats, self.user)
 
         stats = year_stats.first()
 
@@ -342,8 +330,7 @@ class StatisticsService:
             ReadingProgress.last_read_at <= year_end
         )
 
-        if series_age_filter is not None:
-            top_writer = top_writer.filter(series_age_filter)
+        top_writer = filter_series_query_to_user(top_writer, self.user)
 
         top_writer = top_writer.group_by(Person.id, Person.name) \
             .order_by(func.count(func.distinct(ReadingProgress.comic_id)).desc()) \
@@ -364,8 +351,7 @@ class StatisticsService:
             ReadingProgress.last_read_at <= year_end
         )
 
-        if series_age_filter is not None:
-            top_artist = top_artist.filter(series_age_filter)
+        top_artist = filter_series_query_to_user(top_artist, self.user)
 
         top_artist = top_artist.group_by(Person.id, Person.name) \
             .order_by(func.count(func.distinct(ReadingProgress.comic_id)).desc()) \
@@ -383,8 +369,7 @@ class StatisticsService:
             ReadingProgress.last_read_at <= year_end
         )
 
-        if series_age_filter is not None:
-            top_series = top_series.filter(series_age_filter)
+        top_series = filter_series_query_to_user(top_series, self.user)
 
         top_series = top_series.group_by(Series.id, Series.name) \
             .order_by(func.count(func.distinct(ReadingProgress.comic_id)).desc()) \
@@ -404,8 +389,7 @@ class StatisticsService:
             ReadingProgress.last_read_at <= year_end
         )
 
-        if series_age_filter is not None:
-            top_genre = top_genre.filter(series_age_filter)
+        top_genre = filter_series_query_to_user(top_genre, self.user)
 
         top_genre = top_genre.group_by(Genre.id, Genre.name) \
             .order_by(func.count(func.distinct(ReadingProgress.comic_id)).desc()) \
@@ -425,8 +409,7 @@ class StatisticsService:
             ReadingProgress.last_read_at <= year_end
         )
 
-        if series_age_filter is not None:
-            top_character = top_character.filter(series_age_filter)
+        top_character = filter_series_query_to_user(top_character, self.user)
 
         top_character = top_character.group_by(Character.id, Character.name) \
             .order_by(func.count(func.distinct(ReadingProgress.comic_id)).desc()) \
@@ -434,7 +417,7 @@ class StatisticsService:
 
         # === BUSIEST MONTH ===
         busiest_month = self.db.query(
-            func.strftime('%m', ReadingProgress.last_read_at).label('month'),
+            func.strftime('%m', ReadingProgress.last_read_at).label('read_month'),
             func.count(func.distinct(ReadingProgress.comic_id)).label('count')
         ).join(Comic, ReadingProgress.comic_id == Comic.id) \
             .join(Volume).join(Series) \
@@ -445,17 +428,16 @@ class StatisticsService:
             ReadingProgress.last_read_at <= year_end
         )
 
-        if series_age_filter is not None:
-            busiest_month = busiest_month.filter(series_age_filter)
+        busiest_month = filter_series_query_to_user(busiest_month, self.user)
 
-        busiest_month = busiest_month.group_by('month') \
+        busiest_month = busiest_month.group_by('read_month') \
             .order_by(func.count(func.distinct(ReadingProgress.comic_id)).desc()) \
             .first()
 
         # Map month number to name
         month_names = ['January', 'February', 'March', 'April', 'May', 'June',
                        'July', 'August', 'September', 'October', 'November', 'December']
-        busiest_month_name = month_names[int(busiest_month.month) - 1] if busiest_month else None
+        busiest_month_name = month_names[int(busiest_month.read_month) - 1] if busiest_month else None
 
         # === LONGEST SERIES COMPLETED ===
         # Find the series with the most issues read in this year
@@ -474,8 +456,7 @@ class StatisticsService:
             ReadingProgress.last_read_at <= year_end
         )
 
-        if series_age_filter is not None:
-            longest_series = longest_series.filter(series_age_filter)
+        longest_series = filter_series_query_to_user(longest_series, self.user)
 
         longest_series = longest_series.group_by(Series.id, Series.name) \
             .order_by(func.count(func.distinct(Comic.id)).desc()) \
@@ -493,8 +474,7 @@ class StatisticsService:
             ReadingProgress.last_read_at <= year_end
         )
 
-        if series_age_filter is not None:
-            reading_dates = reading_dates.filter(series_age_filter)
+        reading_dates = filter_series_query_to_user(reading_dates, self.user)
 
         reading_dates = reading_dates.distinct().order_by('read_date').all()
 
@@ -529,11 +509,15 @@ class StatisticsService:
             func.count(func.distinct(func.date(ActivityLog.created_at))).label('active_days'),
             func.sum(ActivityLog.pages_read).label('total_pages'),
             func.avg(ActivityLog.pages_read).label('avg_pages_per_session')
-        ).filter(
+        ).join(Comic, ActivityLog.comic_id == Comic.id) \
+            .join(Volume).join(Series) \
+            .filter(
             ActivityLog.user_id == self.user.id,
             ActivityLog.created_at >= year_start,
             ActivityLog.created_at <= year_end
-        ).first()
+        )
+
+        velocity_stats = filter_series_query_to_user(velocity_stats, self.user).first()
 
         active_days = velocity_stats.active_days or 1  # Avoid division by zero
         total_pages_year = velocity_stats.total_pages or 0
@@ -604,7 +588,11 @@ class StatisticsService:
         # 1. Get unique dates of activity (Ordered Descending)
         activity_dates = self.db.query(
             func.date(ActivityLog.created_at).label('read_date')
-        ).filter(ActivityLog.user_id == self.user.id) \
+        ).join(Comic, ActivityLog.comic_id == Comic.id) \
+            .join(Volume).join(Series) \
+            .filter(ActivityLog.user_id == self.user.id)
+
+        activity_dates = filter_series_query_to_user(activity_dates, self.user) \
             .group_by('read_date') \
             .order_by(func.date(ActivityLog.created_at).desc()).all()
 

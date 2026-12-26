@@ -708,6 +708,9 @@ def test_build_empty_condition_relationship_and_simple_paths(normal_user):
     assert "comic_credits.role = 'writer'" in _sql(service._build_empty_condition("writer", True))
     assert "comic_credits.role = 'writer'" in _sql(service._build_empty_condition("writer", False))
     assert "NOT (EXISTS" in _sql(service._build_empty_condition("pull_list", True))
+    # Other users' pull lists must not affect the result
+    assert f"pull_lists.user_id = {normal_user.id}" in _sql(service._build_empty_condition("pull_list", True))
+    assert f"pull_lists.user_id = {normal_user.id}" in _sql(service._build_empty_condition("pull_list", False))
 
     empty_title = _sql(service._build_empty_condition("title", True))
     non_empty_title = _sql(service._build_empty_condition("title", False))

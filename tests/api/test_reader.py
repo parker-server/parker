@@ -6,11 +6,13 @@ import app  # noqa: F401  # Ensure optional Pillow codecs register before creati
 from PIL import Image, ImageDraw
 
 from app.api.reader import natural_sort_key
+from app.core.security import get_password_hash
 from app.models.collection import Collection, CollectionItem
 from app.models.comic import Volume
 from app.models.pull_list import PullList, PullListItem
 from app.models.reading_list import ReadingList, ReadingListItem
 from app.models.series import Series
+from app.models.user import User
 from app.services.archive import ARCHIVE_PAGE_ORDER_VERSION
 from tests.factories import create_comic, create_library_with_root
 
@@ -278,11 +280,183 @@ def test_reader_init_pull_list_context_and_value_error_fallback(auth_client, db,
     )
     assert missing_membership.status_code == 200
     fallback_payload = missing_membership.json()
-    assert fallback_payload["context_label"] == "Pull Without Safe"
+    assert fallback_payload["context_label"] == ""
     assert fallback_payload["context_total"] == 0
     assert fallback_payload["context_position"] == 0
     assert fallback_payload["prev_comic_id"] is None
     assert fallback_payload["next_comic_id"] is None
+
+
+def _assert_no_context(payload):
+    assert payload["context_label"] == ""
+    assert payload["context_total"] == 0
+    assert payload["context_position"] == 0
+    assert payload["prev_comic_id"] is None
+    assert payload["next_comic_id"] is None
+
+
+def test_reader_init_ignores_another_users_pull_list(auth_client, db, normal_user):
+    library, _, volume = _create_graph(db, lib_name="reader-other-pull-lib", series_name="Reader Other Pull")
+    first = _add_comic(db, volume, number="1", title="Other Pull One", page_count=20)
+    second = _add_comic(db, volume, number="2", title="Other Pull Two", page_count=20)
+    other_user = User(
+        username="otherreader",
+        email="otherreader@example.com",
+        hashed_password=get_password_hash("password123"),
+        is_superuser=False,
+        is_active=True,
+    )
+    db.add(other_user)
+    db.flush()
+    their_list = PullList(user_id=other_user.id, name="Someone Else's Stack")
+    db.add(their_list)
+    db.flush()
+    db.add_all([
+        PullListItem(pull_list_id=their_list.id, comic_id=first.id, sort_order=0),
+        PullListItem(pull_list_id=their_list.id, comic_id=second.id, sort_order=1),
+    ])
+    normal_user.accessible_libraries.append(library)
+    db.commit()
+
+    response = auth_client.get(
+        f"/api/reader/{first.id}/read-init?context_type=pull_list&context_id={their_list.id}"
+    )
+
+    assert response.status_code == 200
+    _assert_no_context(response.json())
+
+
+def test_reader_init_opens_comic_that_is_not_in_the_context(auth_client, db, normal_user):
+    """A comic removed from a list still opens from an old link, without naming the context."""
+    library, _, volume = _create_graph(db, lib_name="reader-stale-lib", series_name="Reader Stale")
+    hidden_library, hidden_series, hidden_volume = _create_graph(
+        db, lib_name="reader-stale-hidden-lib", series_name="Reader Stale Hidden",
+    )
+    comic = _add_comic(db, volume, number="1", title="Stale One", page_count=20)
+    listed = _add_comic(db, volume, number="2", title="Stale Two", page_count=20)
+    _add_comic(db, hidden_volume, number="1", title="Stale Hidden", page_count=20)
+    pull_list = PullList(user_id=normal_user.id, name="Stale Stack")
+    reading_list = ReadingList(name="Stale Reading List", description="")
+    collection = Collection(name="Stale Collection", description="")
+    db.add_all([pull_list, reading_list, collection])
+    db.flush()
+    db.add_all([
+        PullListItem(pull_list_id=pull_list.id, comic_id=listed.id, sort_order=0),
+        ReadingListItem(reading_list_id=reading_list.id, comic_id=listed.id, position=1),
+        CollectionItem(collection_id=collection.id, comic_id=listed.id),
+    ])
+    normal_user.accessible_libraries.append(library)
+    db.commit()
+
+    for context_type, context_id in (
+        ("pull_list", pull_list.id),
+        ("reading_list", reading_list.id),
+        ("collection", collection.id),
+        ("series", hidden_series.id),
+    ):
+        response = auth_client.get(
+            f"/api/reader/{comic.id}/read-init?context_type={context_type}&context_id={context_id}"
+        )
+        assert response.status_code == 200, context_type
+        _assert_no_context(response.json())
+
+
+def test_reader_init_does_not_name_an_age_restricted_series(auth_client, db, normal_user):
+    library, _, volume = _create_graph(db, lib_name="reader-banned-name-lib", series_name="Reader Allowed")
+    banned_series = Series(name="Reader Banned Name", library=library)
+    banned_volume = Volume(series=banned_series, volume_number=1)
+    db.add_all([banned_series, banned_volume])
+    db.flush()
+    comic = _add_comic(db, volume, number="1", title="Allowed One", age_rating="Teen", page_count=20)
+    _add_comic(db, banned_volume, number="1", title="Banned One", age_rating="Mature 17+", page_count=20)
+    normal_user.accessible_libraries.append(library)
+    normal_user.max_age_rating = "Teen"
+    normal_user.allow_unknown_age_ratings = False
+    db.commit()
+
+    response = auth_client.get(
+        f"/api/reader/{comic.id}/read-init?context_type=series&context_id={banned_series.id}"
+    )
+
+    assert response.status_code == 200
+    _assert_no_context(response.json())
+
+
+def test_reader_init_does_not_name_lists_blocked_by_age_rating(auth_client, db, normal_user):
+    """A list holding any restricted comic can't be opened, so the reader doesn't use it either."""
+    library, _, volume = _create_graph(db, lib_name="reader-blocked-list-lib", series_name="Reader List Allowed")
+    banned_series = Series(name="Reader List Banned", library=library)
+    banned_volume = Volume(series=banned_series, volume_number=1)
+    db.add_all([banned_series, banned_volume])
+    db.flush()
+    comic = _add_comic(db, volume, number="1", title="Allowed One", age_rating="Teen", page_count=20)
+    sibling = _add_comic(db, volume, number="2", title="Allowed Two", age_rating="Teen", page_count=20)
+    banned = _add_comic(db, banned_volume, number="1", title="Banned One", age_rating="Mature 17+", page_count=20)
+
+    lists = {}
+    for name, comics in (("Blocked", (comic, sibling, banned)), ("Open", (comic, sibling))):
+        reading_list = ReadingList(name=f"{name} Reading List", description="")
+        collection = Collection(name=f"{name} Collection", description="")
+        db.add_all([reading_list, collection])
+        db.flush()
+        for position, item in enumerate(comics):
+            db.add_all([
+                ReadingListItem(reading_list_id=reading_list.id, comic_id=item.id, position=position),
+                CollectionItem(collection_id=collection.id, comic_id=item.id),
+            ])
+        lists[name] = (("reading_list", reading_list), ("collection", collection))
+
+    normal_user.accessible_libraries.append(library)
+    normal_user.max_age_rating = "Teen"
+    normal_user.allow_unknown_age_ratings = False
+    db.commit()
+
+    for context_type, container in lists["Blocked"]:
+        response = auth_client.get(
+            f"/api/reader/{comic.id}/read-init?context_type={context_type}&context_id={container.id}"
+        )
+        assert response.status_code == 200, context_type
+        _assert_no_context(response.json())
+
+    for context_type, container in lists["Open"]:
+        payload = auth_client.get(
+            f"/api/reader/{comic.id}/read-init?context_type={context_type}&context_id={container.id}"
+        ).json()
+        assert payload["context_label"] == container.name
+        assert payload["context_total"] == 2
+
+
+def test_reader_init_contexts_skip_comics_in_inaccessible_libraries(auth_client, db, normal_user):
+    library, _, volume = _create_graph(db, lib_name="reader-mixed-lib", series_name="Reader Mixed")
+    _, _, hidden_volume = _create_graph(db, lib_name="reader-mixed-hidden-lib", series_name="Reader Mixed Hidden")
+    first = _add_comic(db, volume, number="1", title="Mixed One", year=2020, page_count=20)
+    hidden = _add_comic(db, hidden_volume, number="1", title="Mixed Hidden", year=2021, page_count=20)
+    last = _add_comic(db, volume, number="2", title="Mixed Two", year=2022, page_count=20)
+    pull_list = PullList(user_id=normal_user.id, name="Mixed Stack")
+    reading_list = ReadingList(name="Mixed Reading List", description="")
+    collection = Collection(name="Mixed Collection", description="")
+    db.add_all([pull_list, reading_list, collection])
+    db.flush()
+    for index, comic in enumerate((first, hidden, last)):
+        db.add_all([
+            PullListItem(pull_list_id=pull_list.id, comic_id=comic.id, sort_order=index),
+            ReadingListItem(reading_list_id=reading_list.id, comic_id=comic.id, position=index),
+            CollectionItem(collection_id=collection.id, comic_id=comic.id),
+        ])
+    normal_user.accessible_libraries.append(library)
+    db.commit()
+
+    for context_type, context_id, label in (
+        ("pull_list", pull_list.id, "Mixed Stack"),
+        ("reading_list", reading_list.id, "Mixed Reading List"),
+        ("collection", collection.id, "Mixed Collection"),
+    ):
+        payload = auth_client.get(
+            f"/api/reader/{first.id}/read-init?context_type={context_type}&context_id={context_id}"
+        ).json()
+        assert payload["context_label"] == label
+        assert payload["context_total"] == 2
+        assert payload["next_comic_id"] == last.id
 
 
 def test_reader_init_reading_list_collection_and_series_contexts(auth_client, db, normal_user):

@@ -279,6 +279,21 @@ def get_banned_comic_condition(user):
     return condition
 
 
+def container_has_banned_content(db, user, item_model, fk_column, container_id: int) -> bool:
+    """Whether a Collection or Reading List holds ANY content banned for this user."""
+    banned_condition = get_banned_comic_condition(user)
+    if banned_condition is None:
+        return False
+
+    # Check if ANY item in this container matches the ban
+    has_banned = db.query(item_model.id).join(Comic)\
+        .filter(fk_column == container_id)\
+        .filter(banned_condition)\
+        .first()
+
+    return has_banned is not None
+
+
 def check_container_restriction(db, user, item_model, fk_column, container_id: int, type_name: str):
     """
     Generic 'Fail Fast' security check for Collections and Reading Lists.
@@ -291,20 +306,7 @@ def check_container_restriction(db, user, item_model, fk_column, container_id: i
         container_id: The ID to check
         type_name: "Collection" or "Reading list" (for error message)
     """
-    if not user or user.is_superuser or not user.max_age_rating:
-        return
-
-    banned_condition = get_banned_comic_condition(user)
-    if banned_condition is None:
-        return
-
-    # Check if ANY item in this container matches the ban
-    has_banned = db.query(item_model.id).join(Comic)\
-        .filter(fk_column == container_id)\
-        .filter(banned_condition)\
-        .first()
-
-    if has_banned:
+    if container_has_banned_content(db, user, item_model, fk_column, container_id):
         raise HTTPException(status_code=403, detail=f"{type_name} contains age-restricted content")
 
 
@@ -715,7 +717,8 @@ def get_aggregated_metadata(
         context_filter_col,
         context_id: int,
         role_filter: str = None,
-        allowed_library_ids: list[int] = None
+        allowed_library_ids: list[int] = None,
+        user=None
 ):
     """
     Generic helper to fetch distinct metadata (Writers, Characters, etc.)
@@ -729,6 +732,7 @@ def get_aggregated_metadata(
         context_id: The ID of the list/collection
         role_filter: Optional role for Credits (e.g. 'writer')
         allowed_library_ids: Optional list of library ids to include (e.g. [1, 2, 3])
+        user: Optional user; only counts comics in series they can see (library and age rating)
     """
     query = db.query(model.name)
 
@@ -754,13 +758,18 @@ def get_aggregated_metadata(
     # We join the context model to the Comic
     query = query.join(context_join_model, context_join_model.comic_id == Comic.id)
 
-    # 3. Security Scope (Filter by Library)
-    if allowed_library_ids is not None:
+    # 3. Security Scope (Filter by Library, or by everything the user can see)
+    if allowed_library_ids is not None or user is not None:
         # We need to join up to Series to check library_id
         # Note: Some paths (like Tags) join Comic directly, so we just need Comic -> Volume -> Series
         query = query.join(Volume, Comic.volume_id == Volume.id) \
-            .join(Series, Volume.series_id == Series.id) \
-            .filter(Series.library_id.in_(allowed_library_ids))
+            .join(Series, Volume.series_id == Series.id)
+
+    if allowed_library_ids is not None:
+        query = query.filter(Series.library_id.in_(allowed_library_ids))
+
+    if user is not None:
+        query = filter_series_query_to_user(query, user)
 
     # 4. Apply Filter
     query = query.filter(context_filter_col == context_id)

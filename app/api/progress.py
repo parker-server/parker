@@ -12,7 +12,7 @@ from app.models.reading_progress import ReadingProgress
 from app.models.comic import Comic, Volume
 from app.models.series import Series
 from app.services.reading_progress import ReadingProgressService
-from app.core.comic_helpers import get_comic_age_restriction, get_series_age_restriction, get_thumbnail_url
+from app.core.comic_helpers import ensure_comic_access, filter_series_query_to_user, get_thumbnail_url
 
 router = APIRouter()
 
@@ -27,23 +27,6 @@ def get_progress_service(
         user: CurrentUser,
 ) -> ReadingProgressService:
     return ReadingProgressService(db, user_id=user.id)
-
-def ensure_progress_write_access(db: SessionDep, current_user: CurrentUser, comic_id: int) -> None:
-    """Reject writes for age-restricted comics while preserving 404 for missing IDs."""
-    allowed_query = db.query(Comic.id).filter(Comic.id == comic_id)
-
-    comic_age_filter = get_comic_age_restriction(current_user)
-    if comic_age_filter is not None:
-        allowed_query = allowed_query.filter(comic_age_filter)
-
-    if allowed_query.first():
-        return
-
-    comic_exists = db.query(Comic.id).filter(Comic.id == comic_id).first()
-    if comic_exists:
-        raise HTTPException(status_code=403, detail="Content restricted by age rating")
-
-    raise HTTPException(status_code=404, detail=f"Comic {comic_id} not found")
 
 @router.get("/on-deck", name="on_deck_progress")
 def get_on_deck_progress(
@@ -65,7 +48,9 @@ def get_on_deck_progress(
         cutoff_date = datetime.now(timezone.utc) - timedelta(weeks=staleness_weeks)
 
     # 3. Query via Service DB directly for optimization
-    query = service.db.query(ReadingProgress).options(
+    query = service.db.query(ReadingProgress) \
+        .join(Comic).join(Volume).join(Series) \
+        .options(
         joinedload(ReadingProgress.comic).joinedload(Comic.volume).joinedload(Volume.series)
     ).filter(
         ReadingProgress.user_id == service.user_id,
@@ -73,12 +58,8 @@ def get_on_deck_progress(
         ReadingProgress.current_page > 0  # Must have actually started
     )
 
-    # --- AGE RATING FILTER (Poison Pill) ---
-    # Hide items from On Deck if the Series is now banned
-    series_filter = get_series_age_restriction(current_user)
-    if series_filter is not None:
-        query = query.filter(series_filter)
-    # ---------------------------------------
+    # Hide items from On Deck if the user can't access the library or the Series is now banned
+    query = filter_series_query_to_user(query, current_user)
 
     if cutoff_date:
         query = query.filter(ReadingProgress.last_read_at >= cutoff_date)
@@ -137,7 +118,7 @@ def update_comic_progress(
     Transactions are committed here (Controller layer).
     """
 
-    ensure_progress_write_access(db, current_user, comic_id)
+    ensure_comic_access(db, current_user, comic_id)
 
     try:
         # 2. Prepare the data (Service performs flush internally)
@@ -179,7 +160,7 @@ def mark_comic_as_read(comic_id: int,
                              current_user: CurrentUser):
     """Mark a comic as completely read"""
 
-    ensure_progress_write_access(db, current_user, comic_id)
+    ensure_comic_access(db, current_user, comic_id)
 
     try:
         progress = service.mark_as_read(comic_id)
@@ -235,18 +216,14 @@ def get_recent_progress(
 
     # We build the query directly to ensure we can attach .options(joinedload...)
     # This bypasses the basic service methods but is necessary for the List View performance.
-    # FIX: Explicitly join Comic/Volume/Series so we can filter by Age Rating
+    # FIX: Explicitly join Comic/Volume/Series so we can filter by Library and Age Rating
     query = service.db.query(ReadingProgress) \
         .join(Comic).join(Volume).join(Series) \
         .options(joinedload(ReadingProgress.comic).joinedload(Comic.volume).joinedload(Volume.series)) \
         .filter(ReadingProgress.user_id == service.user_id)
 
-    # --- AGE RATING FILTER (Poison Pill) ---
-    # Hide items from History if the Series is now banned
-    series_filter = get_series_age_restriction(current_user)
-    if series_filter is not None:
-        query = query.filter(series_filter)
-    # ---------------------------------------
+    # Hide items from History if the user can't access the library or the Series is now banned
+    query = filter_series_query_to_user(query, current_user)
 
     if filter == "in_progress":
         query = query.filter(ReadingProgress.completed == False, ReadingProgress.current_page > 0)
