@@ -8,12 +8,14 @@ import logging
 
 from app.core.comic_helpers import assert_user_can_view_comic, get_comic_age_restriction
 from app.core.comic_helpers import (
+    container_has_banned_content,
     get_format_sort_index,
     get_format_weight,
     get_issue_number_sort_keys,
     REVERSE_NUMBERING_SERIES,
 )
 from app.core.path_utils import resolve_absolute_path
+from app.api.comics import filter_by_user_access
 from app.api.deps import SessionDep, CurrentUser
 from app.models.comic import Comic, Volume
 from app.models.series import Series
@@ -101,10 +103,15 @@ def get_comic_reader_init(comic_id: int,
         context_label = db.query(PullList.name).filter(PullList.id == context_id).scalar()
 
         # Query items in THIS specific list, ordered by sort_order
+        # Pull lists are private, so only the owner gets one as a context
         #Join Comic to avoid Cartesian Product
-        query = db.query(PullListItem.comic_id).join(Comic, PullListItem.comic_id == Comic.id).filter(
-            PullListItem.pull_list_id == context_id
-        )
+        query = db.query(PullListItem.comic_id) \
+            .join(PullList, PullListItem.pull_list_id == PullList.id) \
+            .join(Comic, PullListItem.comic_id == Comic.id) \
+            .join(Volume, Comic.volume_id == Volume.id) \
+            .join(Series, Volume.series_id == Series.id) \
+            .filter(PullListItem.pull_list_id == context_id, PullList.user_id == current_user.id)
+        query = filter_by_user_access(query, current_user)
 
         if safe_filter is not None:
             query = query.filter(safe_filter)
@@ -122,14 +129,20 @@ def get_comic_reader_init(comic_id: int,
         # FIX: Always Join Comic
         query = db.query(ReadingListItem.comic_id) \
             .join(Comic, ReadingListItem.comic_id == Comic.id) \
+            .join(Volume, Comic.volume_id == Volume.id) \
+            .join(Series, Volume.series_id == Series.id) \
             .filter(ReadingListItem.reading_list_id == context_id)
+        query = filter_by_user_access(query, current_user)
 
         if safe_filter is not None:
             query = query.filter(safe_filter)
 
-        items = query.order_by(ReadingListItem.position).all()
+        # A list with any age-restricted comic can't be opened, so it isn't a context either
+        if not container_has_banned_content(
+                db, current_user, ReadingListItem, ReadingListItem.reading_list_id, context_id):
+            items = query.order_by(ReadingListItem.position).all()
 
-        ids = [i[0] for i in items]
+            ids = [i[0] for i in items]
 
     elif context_type == "collection" and context_id:
         # 3. Collection Strategy (Thematic)
@@ -143,17 +156,21 @@ def get_comic_reader_init(comic_id: int,
             .join(Volume, Comic.volume_id == Volume.id) \
             .join(Series, Volume.series_id == Series.id) \
             .filter(CollectionItem.collection_id == context_id)
+        query = filter_by_user_access(query, current_user)
 
         if safe_filter is not None:
             query = query.filter(safe_filter)
 
-        items = query.order_by(
-            Comic.year.asc(),
-            Series.name.asc(),
-            func.cast(Comic.number, Float)
-        ).all()
+        # Same rule as reading lists
+        if not container_has_banned_content(
+                db, current_user, CollectionItem, CollectionItem.collection_id, context_id):
+            items = query.order_by(
+                Comic.year.asc(),
+                Series.name.asc(),
+                func.cast(Comic.number, Float)
+            ).all()
 
-        ids = [i[0] for i in items]
+            ids = [i[0] for i in items]
 
     elif context_type == "series" and context_id:
         # 4. Series Strategy
@@ -167,9 +184,10 @@ def get_comic_reader_init(comic_id: int,
 
         # Series strategy is already optimized (fetches IDs only via ORM selection)
         # But let's be explicit to avoid object overhead:
-        query = db.query(Comic.id).join(Volume).filter(
+        query = db.query(Comic.id).join(Volume).join(Series).filter(
             Volume.series_id == context_id
         )
+        query = filter_by_user_access(query, current_user)
 
         if safe_filter is not None:
             query = query.filter(safe_filter)
@@ -300,9 +318,11 @@ def get_comic_reader_init(comic_id: int,
             next_id = ids[current_idx + 1]
 
     except ValueError:
-        # Edge case: The comic currently reading isn't actually IN the context list provided
-        # Fallback to volume logic or return None
-        pass
+        # Edge case: The comic currently reading isn't actually IN the context list provided,
+        # or the context isn't one this user can see. Open the comic without a context, and
+        # don't return the context's name or size.
+        ids = []
+        context_label = ""
 
     # Page Count Strategy
     # Try DB first (Fast)

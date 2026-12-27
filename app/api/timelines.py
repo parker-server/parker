@@ -3,7 +3,7 @@ from sqlalchemy import Float, case, cast, func, or_, select
 from sqlalchemy.orm import joinedload
 
 from app.api.deps import CurrentUser, SessionDep
-from app.core.comic_helpers import get_series_age_restriction, get_thumbnail_url
+from app.core.comic_helpers import get_banned_comic_condition, get_series_age_restriction, get_thumbnail_url
 from app.models.collection import Collection, CollectionItem
 from app.models.comic import Comic, Volume
 from app.models.library import Library
@@ -143,7 +143,7 @@ def _serialize_comic(comic: Comic, annotations: dict[int, dict]) -> TimelineComi
     )
 
 
-def _load_annotations(db: SessionDep, comics: list[Comic]) -> dict[int, dict]:
+def _load_annotations(db: SessionDep, comics: list[Comic], user: CurrentUser) -> dict[int, dict]:
     comic_ids = [comic.id for comic in comics]
     annotations = {
         comic_id: {"reading_lists": [], "collections": []}
@@ -168,7 +168,6 @@ def _load_annotations(db: SessionDep, comics: list[Comic]) -> dict[int, dict]:
         .join(Library, Series.library_id == Library.id)
         .filter((ReadingListItem.comic_id + 0).in_(comic_ids), Library.parse_reading_lists == True)
         .order_by(ReadingList.name.asc(), ReadingListItem.position.asc())
-        .all()
     )
 
     collection_rows = (
@@ -180,8 +179,24 @@ def _load_annotations(db: SessionDep, comics: list[Comic]) -> dict[int, dict]:
         .join(Library, Series.library_id == Library.id)
         .filter((CollectionItem.comic_id + 0).in_(comic_ids), Library.parse_collections == True)
         .order_by(Collection.name.asc())
-        .all()
     )
+
+    # Lists with ANY age-restricted comic can't be opened, so don't name them.
+    # Plain subqueries, so SQLite works out the blocked lists once instead of per row.
+    banned_condition = get_banned_comic_condition(user)
+    if banned_condition is not None:
+        reading_rows = reading_rows.filter(ReadingList.id.not_in(
+            select(ReadingListItem.reading_list_id)
+            .join(Comic, ReadingListItem.comic_id == Comic.id)
+            .where(banned_condition)
+            .correlate(None)
+        ))
+        collection_rows = collection_rows.filter(Collection.id.not_in(
+            select(CollectionItem.collection_id)
+            .join(Comic, CollectionItem.comic_id == Comic.id)
+            .where(banned_condition)
+            .correlate(None)
+        ))
 
     for comic_id, list_id, list_name, position in reading_rows:
         annotations[comic_id]["reading_lists"].append(
@@ -290,7 +305,7 @@ def get_timeline(
     comics = sorted(comics, key=_comic_sort_key)
     dated_comics = [comic for comic in comics if _valid_year(comic) is not None]
     undated_comics = [comic for comic in comics if _valid_year(comic) is None]
-    annotations = _load_annotations(db, comics)
+    annotations = _load_annotations(db, comics, current_user)
 
     years = []
     for year in sorted({comic.year for comic in dated_comics}):

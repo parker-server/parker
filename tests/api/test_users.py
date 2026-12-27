@@ -18,6 +18,7 @@ from tests.factories import create_library_with_root
 
 def _seed_user_activity(db, user):
     library = create_library_with_root(db, "Dash Library", "/tmp/dash-lib")
+    user.accessible_libraries.append(library)
     root = library.active_root
     series = Series(name="Dashboard Series", library=library)
     volume = Volume(series=series, volume_number=1)
@@ -62,7 +63,21 @@ def test_user_dashboard_returns_expected_sections(auth_client, db, normal_user):
     assert payload["user"]["social_insights_enabled"] is True
     assert len(payload["pull_lists"]) == 1
     assert payload["pull_lists"][0]["name"] == "Weekly Pulls"
+    assert payload["pull_lists"][0]["count"] == 1
     assert len(payload["continue_reading"]) == 1
+
+
+def test_user_dashboard_hides_comics_in_inaccessible_libraries(auth_client, db, normal_user):
+    _seed_user_activity(db, normal_user)
+    normal_user.accessible_libraries.clear()
+    db.commit()
+
+    response = auth_client.get("/api/users/me/dashboard")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert [(item["name"], item["count"]) for item in payload["pull_lists"]] == [("Weekly Pulls", 0)]
+    assert payload["continue_reading"] == []
 
 
 def test_user_dashboard_page_shows_base_aware_opds_url(auth_client):
