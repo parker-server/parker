@@ -126,7 +126,7 @@ def job_type_priority_expression():
 
 
 @router.get("/active", name="active")
-async def get_active_job(db: SessionDep):
+def get_active_job(db: SessionDep):
     """
     Get the currently running scan job.
     OPTIMIZED: Eager loads the Library to avoid a secondary DB query.
@@ -154,7 +154,7 @@ async def get_active_job(db: SessionDep):
 
 
 @router.get("", name="list", tags=["admin"])
-async def list_jobs(
+def list_jobs(
     admin_user: AdminUser,
     db: SessionDep,
     limit: Annotated[int, Query(ge=1, le=100)] = 10,
@@ -184,7 +184,7 @@ async def list_jobs(
 
 
 @router.get("/queue", name="queue", tags=["admin"])
-async def get_job_queue(admin_user: AdminUser, db: SessionDep):
+def get_job_queue(admin_user: AdminUser, db: SessionDep):
     """
     List jobs that are currently running or waiting for the background workers.
     Pending jobs are sorted in the same priority order used by ScanManager.
@@ -233,7 +233,7 @@ async def get_job_queue(admin_user: AdminUser, db: SessionDep):
 
 
 @router.get("/status/{job_id}", name="status")
-async def get_job_status(
+def get_job_status(
     job_id: int,
     db: SessionDep,
     user: AdminUser
@@ -250,7 +250,7 @@ async def get_job_status(
     return job
 
 @router.get("/{job_id}", name="detail", tags=["admin"])
-async def get_job_details(job_id: int, db: SessionDep, admin_user: AdminUser):
+def get_job_details(job_id: int, db: SessionDep, admin_user: AdminUser):
     """
     Get detailed status of a specific job.
     OPTIMIZED: Eager loads library.

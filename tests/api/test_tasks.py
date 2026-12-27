@@ -65,3 +65,13 @@ def test_refresh_colorscapes_passes_force_to_every_library(admin_client, db, que
         call(library_a.id, force=expected_force),
         call(library_b.id, force=expected_force),
     ])
+
+
+def test_task_routes_are_sync_so_they_run_in_the_threadpool():
+    # A backup takes seconds to minutes. An async route would run it on the event
+    # loop and stall the whole worker until it finished.
+    import inspect
+    from app.api.tasks import router
+
+    async_routes = [route.path for route in router.routes if inspect.iscoroutinefunction(route.endpoint)]
+    assert async_routes == []
