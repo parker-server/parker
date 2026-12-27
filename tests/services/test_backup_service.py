@@ -4,6 +4,7 @@ import shutil
 import sqlite3
 import tarfile
 import time
+from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
@@ -132,6 +133,26 @@ def test_create_backup_leaves_no_files_when_compression_fails(tmp_path, monkeypa
 
     # Before, the cut-off archive kept its .tar.gz name and looked like a usable backup.
     assert list(backup_dir.iterdir()) == []
+
+
+def test_backups_started_in_the_same_second_do_not_share_files(tmp_path, monkeypatch):
+    backup_dir = _use_backup_dir(tmp_path, monkeypatch)
+    monkeypatch.setattr(backup_module, "datetime", SimpleNamespace(now=lambda: datetime(2026, 1, 1, 4, 0, 0)))
+    real_add = tarfile.TarFile.add
+
+    def start_another_backup_first(tar, *args, **kwargs):
+        monkeypatch.setattr(tarfile.TarFile, "add", real_add)
+        BackupService.create_backup()
+        real_add(tar, *args, **kwargs)
+
+    monkeypatch.setattr(tarfile.TarFile, "add", start_another_backup_first)
+
+    result = BackupService.create_backup()
+
+    # Before, both wrote to the same temporary files, so one failed or damaged the other.
+    assert [file.name for file in backup_dir.iterdir()] == [result["filename"]]
+    with tarfile.open(backup_dir / result["filename"], "r:gz") as archive:
+        assert archive.getnames() == ["comics_backup_2026-01-01_04-00-00.db"]
 
 
 def test_create_backup_removes_files_left_by_cut_off_backups(tmp_path, monkeypatch):
