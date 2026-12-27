@@ -7,14 +7,74 @@ from app.models.series import Series
 from tests.factories import create_comic, create_library_with_root
 
 
-def test_active_job_returns_inactive_when_none(client):
-    response = client.get("/api/jobs/active")
+def _running_scan(db, library) -> ScanJob:
+    job = ScanJob(
+        library_id=library.id,
+        job_type=JobType.SCAN,
+        status=JobStatus.RUNNING,
+        started_at=datetime.now(timezone.utc) - timedelta(minutes=1),
+    )
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+    return job
+
+
+def test_active_job_returns_inactive_when_none(auth_client):
+    response = auth_client.get("/api/jobs/active")
 
     assert response.status_code == 200
     assert response.json() == {"active": False}
 
 
-def test_active_job_returns_cleanup_placeholder_library_name(client, db):
+def test_active_job_requires_a_signed_in_user(client, db):
+    library = create_library_with_root(db, "Private-Lib", "/tmp/private-lib")
+    _running_scan(db, library)
+
+    response = client.get("/api/jobs/active")
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "Not authenticated"}
+
+
+def test_active_job_is_hidden_from_a_reader_without_library_access(auth_client, db, normal_user):
+    normal_user.accessible_libraries.append(create_library_with_root(db, "Shared-Lib", "/tmp/shared-lib"))
+    hidden_library = create_library_with_root(db, "Hidden-Lib", "/tmp/hidden-lib")
+    _running_scan(db, hidden_library)
+
+    response = auth_client.get("/api/jobs/active")
+
+    # The same answer as when nothing is running
+    assert response.status_code == 200
+    assert response.json() == {"active": False}
+
+
+def test_active_job_is_shown_to_a_reader_with_library_access(auth_client, db, normal_user):
+    library = create_library_with_root(db, "Shared-Lib", "/tmp/shared-lib")
+    normal_user.accessible_libraries.append(library)
+    job = _running_scan(db, library)
+
+    payload = auth_client.get("/api/jobs/active").json()
+
+    assert payload["active"] is True
+    assert payload["job_id"] == job.id
+    assert payload["library_id"] == library.id
+    assert payload["library_name"] == "Shared-Lib"
+
+
+def test_active_job_is_shown_to_an_admin_without_assigned_libraries(admin_client, db, admin_user):
+    library = create_library_with_root(db, "Any-Lib", "/tmp/any-lib")
+    job = _running_scan(db, library)
+    assert admin_user.accessible_libraries == []
+
+    payload = admin_client.get("/api/jobs/active").json()
+
+    assert payload["active"] is True
+    assert payload["job_id"] == job.id
+    assert payload["library_name"] == "Any-Lib"
+
+
+def test_active_job_returns_cleanup_placeholder_library_name(auth_client, db):
     now = datetime.now(timezone.utc)
     running_job = ScanJob(
         library_id=None,
@@ -27,7 +87,8 @@ def test_active_job_returns_cleanup_placeholder_library_name(client, db):
     db.commit()
     db.refresh(running_job)
 
-    response = client.get("/api/jobs/active")
+    # Cleanup covers the whole server and names no library, so any reader can see it
+    response = auth_client.get("/api/jobs/active")
 
     assert response.status_code == 200
     payload = response.json()
@@ -216,7 +277,7 @@ def _review_job(comic_id: int, status: JobStatus, **kwargs) -> ScanJob:
     )
 
 
-def test_active_job_ignores_running_review_lookups(client, db):
+def test_active_job_ignores_running_review_lookups(admin_client, db):
     library, comic = _create_review_comic(db)
     now = datetime.now(timezone.utc)
     review = _review_job(comic.id, JobStatus.RUNNING, started_at=now - timedelta(minutes=5))
@@ -224,7 +285,7 @@ def test_active_job_ignores_running_review_lookups(client, db):
     db.commit()
 
     # A review lookup alone must not light up the "scanning" indicator
-    assert client.get("/api/jobs/active").json() == {"active": False}
+    assert admin_client.get("/api/jobs/active").json() == {"active": False}
 
     scan = ScanJob(
         library_id=library.id,
@@ -235,7 +296,7 @@ def test_active_job_ignores_running_review_lookups(client, db):
     db.add(scan)
     db.commit()
 
-    payload = client.get("/api/jobs/active").json()
+    payload = admin_client.get("/api/jobs/active").json()
     assert payload["active"] is True
     assert payload["job_id"] == scan.id
     assert payload["library_name"] == "Review-Lib"

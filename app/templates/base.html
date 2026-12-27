@@ -267,6 +267,11 @@
                 },
 
                 async checkStatus() {
+                    if (!window.parker.storage.has('token')) {
+                        this.active = false;
+                        return;
+                    }
+
                     try {
                         const response = await fetch(window.parker.route('jobs.active'));
                         const data = await response.json();
