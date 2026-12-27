@@ -20,8 +20,8 @@ def _running_scan(db, library) -> ScanJob:
     return job
 
 
-def test_active_job_returns_inactive_when_none(auth_client):
-    response = auth_client.get("/api/jobs/active")
+def test_active_job_returns_inactive_when_none(admin_client):
+    response = admin_client.get("/api/jobs/active")
 
     assert response.status_code == 200
     assert response.json() == {"active": False}
@@ -37,44 +37,30 @@ def test_active_job_requires_a_signed_in_user(client, db):
     assert response.json() == {"detail": "Not authenticated"}
 
 
-def test_active_job_is_hidden_from_a_reader_without_library_access(auth_client, db, normal_user):
-    normal_user.accessible_libraries.append(create_library_with_root(db, "Shared-Lib", "/tmp/shared-lib"))
-    hidden_library = create_library_with_root(db, "Hidden-Lib", "/tmp/hidden-lib")
-    _running_scan(db, hidden_library)
+def test_active_job_is_admin_only_even_for_a_reader_with_library_access(auth_client, db, normal_user):
+    library = create_library_with_root(db, "Shared-Lib", "/tmp/shared-lib")
+    normal_user.accessible_libraries.append(library)
+    _running_scan(db, library)
 
     response = auth_client.get("/api/jobs/active")
 
-    # The same answer as when nothing is running
-    assert response.status_code == 200
-    assert response.json() == {"active": False}
+    assert response.status_code == 400
+    assert response.json() == {"detail": "The user doesn't have enough privileges"}
 
 
-def test_active_job_is_shown_to_a_reader_with_library_access(auth_client, db, normal_user):
-    library = create_library_with_root(db, "Shared-Lib", "/tmp/shared-lib")
-    normal_user.accessible_libraries.append(library)
-    job = _running_scan(db, library)
-
-    payload = auth_client.get("/api/jobs/active").json()
-
-    assert payload["active"] is True
-    assert payload["job_id"] == job.id
-    assert payload["library_id"] == library.id
-    assert payload["library_name"] == "Shared-Lib"
-
-
-def test_active_job_is_shown_to_an_admin_without_assigned_libraries(admin_client, db, admin_user):
+def test_active_job_is_shown_to_an_admin(admin_client, db):
     library = create_library_with_root(db, "Any-Lib", "/tmp/any-lib")
     job = _running_scan(db, library)
-    assert admin_user.accessible_libraries == []
 
     payload = admin_client.get("/api/jobs/active").json()
 
     assert payload["active"] is True
     assert payload["job_id"] == job.id
+    assert payload["library_id"] == library.id
     assert payload["library_name"] == "Any-Lib"
 
 
-def test_active_job_returns_cleanup_placeholder_library_name(auth_client, db):
+def test_active_job_returns_cleanup_placeholder_library_name(admin_client, db):
     now = datetime.now(timezone.utc)
     running_job = ScanJob(
         library_id=None,
@@ -87,8 +73,7 @@ def test_active_job_returns_cleanup_placeholder_library_name(auth_client, db):
     db.commit()
     db.refresh(running_job)
 
-    # Cleanup covers the whole server and names no library, so any reader can see it
-    response = auth_client.get("/api/jobs/active")
+    response = admin_client.get("/api/jobs/active")
 
     assert response.status_code == 200
     payload = response.json()

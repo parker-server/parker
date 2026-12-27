@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import asc, case, desc, or_
 from sqlalchemy.orm import Session, joinedload
 
-from app.api.deps import SessionDep, AdminUser, CurrentUser
+from app.api.deps import SessionDep, AdminUser
 from app.models.comic import Comic, Volume
 from app.models.job import ScanJob, JobStatus, JobType, JOB_LANES, JOB_TYPE_LANES, LIBRARY_LANE
 from app.models.library import Library
@@ -125,8 +125,10 @@ def job_type_priority_expression():
     )
 
 
+# Not tagged "admin": the scanning indicator is in the navbar, and pages outside the
+# admin area leave admin-tagged routes out of their route map.
 @router.get("/active", name="active")
-def get_active_job(db: SessionDep, current_user: CurrentUser):
+def get_active_job(db: SessionDep, admin_user: AdminUser):
     """
     Get the currently running scan job.
     OPTIMIZED: Eager loads the Library to avoid a secondary DB query.
@@ -134,17 +136,10 @@ def get_active_job(db: SessionDep, current_user: CurrentUser):
     # joinedload(ScanJob.library) ensures determine_library_name doesn't hit the DB
     # Only library-lane jobs drive the "scanning" indicator; enrichment jobs
     # such as review lookups run alongside them and are not scans.
-    query = db.query(ScanJob).options(joinedload(ScanJob.library)).filter(
+    job = db.query(ScanJob).options(joinedload(ScanJob.library)).filter(
         ScanJob.status == JobStatus.RUNNING,
         library_lane_filter(),
-    )
-
-    # Don't name a library the user can't access. Cleanup jobs have no library.
-    if not current_user.is_superuser:
-        allowed_ids = [lib.id for lib in current_user.accessible_libraries]
-        query = query.filter(or_(ScanJob.library_id.is_(None), ScanJob.library_id.in_(allowed_ids)))
-
-    job = query.order_by(asc(ScanJob.started_at), asc(ScanJob.created_at), asc(ScanJob.id)).first()
+    ).order_by(asc(ScanJob.started_at), asc(ScanJob.created_at), asc(ScanJob.id)).first()
 
     if not job:
         return {"active": False}
