@@ -7,14 +7,60 @@ from app.models.series import Series
 from tests.factories import create_comic, create_library_with_root
 
 
-def test_active_job_returns_inactive_when_none(client):
-    response = client.get("/api/jobs/active")
+def _running_scan(db, library) -> ScanJob:
+    job = ScanJob(
+        library_id=library.id,
+        job_type=JobType.SCAN,
+        status=JobStatus.RUNNING,
+        started_at=datetime.now(timezone.utc) - timedelta(minutes=1),
+    )
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+    return job
+
+
+def test_active_job_returns_inactive_when_none(admin_client):
+    response = admin_client.get("/api/jobs/active")
 
     assert response.status_code == 200
     assert response.json() == {"active": False}
 
 
-def test_active_job_returns_cleanup_placeholder_library_name(client, db):
+def test_active_job_requires_a_signed_in_user(client, db):
+    library = create_library_with_root(db, "Private-Lib", "/tmp/private-lib")
+    _running_scan(db, library)
+
+    response = client.get("/api/jobs/active")
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "Not authenticated"}
+
+
+def test_active_job_is_admin_only_even_for_a_reader_with_library_access(auth_client, db, normal_user):
+    library = create_library_with_root(db, "Shared-Lib", "/tmp/shared-lib")
+    normal_user.accessible_libraries.append(library)
+    _running_scan(db, library)
+
+    response = auth_client.get("/api/jobs/active")
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": "The user doesn't have enough privileges"}
+
+
+def test_active_job_is_shown_to_an_admin(admin_client, db):
+    library = create_library_with_root(db, "Any-Lib", "/tmp/any-lib")
+    job = _running_scan(db, library)
+
+    payload = admin_client.get("/api/jobs/active").json()
+
+    assert payload["active"] is True
+    assert payload["job_id"] == job.id
+    assert payload["library_id"] == library.id
+    assert payload["library_name"] == "Any-Lib"
+
+
+def test_active_job_returns_cleanup_placeholder_library_name(admin_client, db):
     now = datetime.now(timezone.utc)
     running_job = ScanJob(
         library_id=None,
@@ -27,7 +73,7 @@ def test_active_job_returns_cleanup_placeholder_library_name(client, db):
     db.commit()
     db.refresh(running_job)
 
-    response = client.get("/api/jobs/active")
+    response = admin_client.get("/api/jobs/active")
 
     assert response.status_code == 200
     payload = response.json()
@@ -216,7 +262,7 @@ def _review_job(comic_id: int, status: JobStatus, **kwargs) -> ScanJob:
     )
 
 
-def test_active_job_ignores_running_review_lookups(client, db):
+def test_active_job_ignores_running_review_lookups(admin_client, db):
     library, comic = _create_review_comic(db)
     now = datetime.now(timezone.utc)
     review = _review_job(comic.id, JobStatus.RUNNING, started_at=now - timedelta(minutes=5))
@@ -224,7 +270,7 @@ def test_active_job_ignores_running_review_lookups(client, db):
     db.commit()
 
     # A review lookup alone must not light up the "scanning" indicator
-    assert client.get("/api/jobs/active").json() == {"active": False}
+    assert admin_client.get("/api/jobs/active").json() == {"active": False}
 
     scan = ScanJob(
         library_id=library.id,
@@ -235,7 +281,7 @@ def test_active_job_ignores_running_review_lookups(client, db):
     db.add(scan)
     db.commit()
 
-    payload = client.get("/api/jobs/active").json()
+    payload = admin_client.get("/api/jobs/active").json()
     assert payload["active"] is True
     assert payload["job_id"] == scan.id
     assert payload["library_name"] == "Review-Lib"

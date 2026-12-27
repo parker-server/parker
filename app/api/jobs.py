@@ -125,8 +125,10 @@ def job_type_priority_expression():
     )
 
 
+# Not tagged "admin": the scanning indicator is in the navbar, and pages outside the
+# admin area leave admin-tagged routes out of their route map.
 @router.get("/active", name="active")
-def get_active_job(db: SessionDep):
+def get_active_job(db: SessionDep, admin_user: AdminUser):
     """
     Get the currently running scan job.
     OPTIMIZED: Eager loads the Library to avoid a secondary DB query.

@@ -3,6 +3,7 @@ import pytest
 from app.core import setting_keys
 from app.models.collection import Collection, CollectionItem
 from app.models.comic import Comic, Volume
+from app.models.job import JobStatus, JobType, ScanJob
 from app.models.series import Series
 from app.models.tags import Character
 from app.models.setting import SystemSetting
@@ -624,3 +625,41 @@ def test_library_timeline_groups_long_histories_by_decade(page, browser_server):
         issue_heading.first.wait_for()
     finally:
         _remove_decade_timeline_fixture(browser_server, character_id, comic_ids)
+
+
+@pytest.mark.browser
+def test_scanning_indicator_only_runs_for_admins(page, browser_server):
+    base_url = browser_server["base_url"]
+    session = browser_server["db_factory"]()
+    try:
+        user = session.get(User, browser_server["seed"]["user_id"])
+        library_name = user.accessible_libraries[0].name
+        session.add(ScanJob(
+            library_id=user.accessible_libraries[0].id,
+            job_type=JobType.SCAN,
+            status=JobStatus.RUNNING,
+        ))
+        session.commit()
+
+        active_job_requests = []
+        page.on("request", lambda request: active_job_requests.append(request.url)
+                if request.url.endswith("/api/jobs/active") else None)
+        indicator = page.get_by_text(f"Scanning {library_name}...")
+
+        # Signed out, then as a reader: the route is admin-only, so the page doesn't ask
+        page.goto(f"{base_url}/404", wait_until="networkidle")
+        page.evaluate("window.parker.storage.setString('token', 'browser-token')")
+        page.goto(f"{base_url}/404", wait_until="networkidle")
+        assert active_job_requests == []
+        assert indicator.count() == 0
+
+        user.is_superuser = True
+        session.commit()
+        page.goto(f"{base_url}/404", wait_until="networkidle")
+
+        indicator.wait_for()
+        assert len(active_job_requests) == 1
+    finally:
+        session.query(ScanJob).delete()
+        session.commit()
+        session.close()
