@@ -336,3 +336,14 @@ def test_review_lookup_label_falls_back_when_comic_is_deleted(admin_client, db):
 
     assert labels[review.id] == "Old Series #2"
     assert labels[unknown.id] == "Deleted Comic"
+
+
+def test_job_routes_are_sync_so_they_run_in_the_threadpool():
+    # Every job route queries the database, and every page load asks for /active. An
+    # async route would run those blocking queries on the event loop and stall the
+    # whole worker.
+    import inspect
+    from app.api.jobs import router
+
+    async_routes = [route.path for route in router.routes if inspect.iscoroutinefunction(route.endpoint)]
+    assert async_routes == []

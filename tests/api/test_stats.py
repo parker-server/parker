@@ -195,3 +195,13 @@ def test_genre_stats_aggregate_inventory_read_percent_and_size(admin_client, db,
         "read_pct": 0,
         "size_bytes": 650,
     }
+
+
+def test_stats_routes_are_sync_so_they_run_in_the_threadpool():
+    # Statistics count and sum the whole library. An async route would run those
+    # blocking queries on the event loop and stall the whole worker.
+    import inspect
+    from app.api.stats import router
+
+    async_routes = [route.path for route in router.routes if inspect.iscoroutinefunction(route.endpoint)]
+    assert async_routes == []

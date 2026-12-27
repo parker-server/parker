@@ -1608,3 +1608,13 @@ def test_user_settings_shows_appearance_unless_user_themes_are_off(auth_client, 
     hidden = auth_client.get("/user/settings")
     assert hidden.status_code == 200
     assert 'id="appearance"' not in hidden.text
+
+
+def test_admin_page_routes_are_sync_so_they_run_in_the_threadpool():
+    # Every admin page checks the user in the database and renders a template. An
+    # async route would do that work on the event loop and stall the whole worker.
+    import inspect
+    from app.routers.admin import router
+
+    async_routes = [route.path for route in router.routes if inspect.iscoroutinefunction(route.endpoint)]
+    assert async_routes == []
