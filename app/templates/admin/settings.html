@@ -135,7 +135,7 @@
                                                         :class="setting.value ? 'bg-blue-600' : 'bg-gray-700'"
                                                     >
                                                         <span
-                                                            class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out"
+                                                            class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white-fixed shadow ring-0 transition duration-200 ease-in-out"
                                                             :class="setting.value ? 'translate-x-5' : 'translate-x-0'"
                                                         ></span>
                                                     </button>
@@ -217,7 +217,7 @@
                                                     >
                                                     <button
                                                         x-on:click="update(setting, setting.tempValue)"
-                                                        class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-blue-500 sm:w-auto"
+                                                        class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white-fixed transition-colors hover:bg-blue-500 sm:w-auto"
                                                     >Save</button>
                                                 </div>
                                             </template>

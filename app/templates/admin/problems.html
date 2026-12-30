@@ -60,7 +60,7 @@
             <template x-if="status === 'open'">
                 <div class="flex gap-2">
                     <button type="button" x-on:click="startAction('resolve', selectedGroups)" data-problems-batch-resolve
-                            class="inline-flex items-center gap-1.5 rounded bg-green-700 px-3 py-1.5 text-sm font-bold text-white hover:bg-green-600">
+                            class="inline-flex items-center gap-1.5 rounded bg-green-700 px-3 py-1.5 text-sm font-bold text-white-fixed hover:bg-green-600">
                         {{ lucide_icon("circle-check", "h-4 w-4 flex-shrink-0") }} Resolve
                     </button>
                     <button type="button" x-on:click="startAction('dismiss', selectedGroups)" data-problems-batch-dismiss
@@ -161,7 +161,7 @@
                         </template>
                         <template x-if="group.status === 'open'">
                             <button type="button" x-on:click="startAction('resolve', [group])" data-problem-resolve
-                                    class="inline-flex items-center justify-center gap-1.5 rounded bg-green-700 px-3 py-1.5 text-sm font-bold text-white hover:bg-green-600">
+                                    class="inline-flex items-center justify-center gap-1.5 rounded bg-green-700 px-3 py-1.5 text-sm font-bold text-white-fixed hover:bg-green-600">
                                 {{ lucide_icon("circle-check", "h-4 w-4 flex-shrink-0") }} Resolve
                             </button>
                         </template>
@@ -220,7 +220,7 @@
             <div class="mt-5 flex justify-end gap-3">
                 <button type="button" x-on:click="cancelAction()" class="px-4 py-2 text-gray-400 hover:text-white hover:bg-white/10 rounded transition-colors">Cancel</button>
                 <button type="button" x-on:click="confirmAction()" :disabled="busy" data-problems-action-confirm
-                        class="px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-bold rounded transition-colors"
+                        class="px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white-fixed font-bold rounded transition-colors"
                         x-text="actionConfirmLabel()"></button>
             </div>
         </div>

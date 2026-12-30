@@ -109,7 +109,7 @@
                 :disabled="!kavitaDbFile || previewing || loading"
                 class="px-6 py-3 text-lg font-bold rounded-lg transition-all"
                 :class="{
-                    'bg-blue-600 hover:bg-blue-700 text-white': kavitaDbFile && !previewing && !loading,
+                    'bg-blue-600 hover:bg-blue-700 text-white-fixed': kavitaDbFile && !previewing && !loading,
                     'bg-gray-600 text-gray-400 cursor-not-allowed': !kavitaDbFile || previewing || loading,
                 }"
             >
@@ -128,7 +128,7 @@
                 :disabled="!canRun()"
                 class="px-6 py-3 text-lg font-bold rounded-lg transition-all"
                 :class="{
-                    'bg-orange-600 hover:bg-orange-700 text-white': canRun(),
+                    'bg-orange-600 hover:bg-orange-700 text-white-fixed': canRun(),
                     'bg-gray-600 text-gray-400 cursor-not-allowed': !canRun(),
                 }"
             >

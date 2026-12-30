@@ -21,7 +21,7 @@
                 :aria-selected="(tab === 'all').toString()"
                 @click="setTab('all')"
                 class="px-4 py-1.5 rounded-md text-sm font-semibold transition-colors"
-                :class="tab === 'all' ? 'bg-blue-600 text-white' : 'text-gray-400 hover:text-white'"
+                :class="tab === 'all' ? 'bg-blue-600 text-white-fixed' : 'text-gray-400 hover:text-white'"
             >All</button>
             <button
                 type="button"
@@ -29,7 +29,7 @@
                 :aria-selected="(tab === 'unread').toString()"
                 @click="setTab('unread')"
                 class="px-4 py-1.5 rounded-md text-sm font-semibold transition-colors"
-                :class="tab === 'unread' ? 'bg-blue-600 text-white' : 'text-gray-400 hover:text-white'"
+                :class="tab === 'unread' ? 'bg-blue-600 text-white-fixed' : 'text-gray-400 hover:text-white'"
             >Unread <span x-show="unreadCount > 0" x-text="`(${unreadCount})`"></span></button>
         </div>
 

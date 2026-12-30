@@ -8,12 +8,12 @@
         >All</button>
         <button
             x-on:click="$dispatch('set-read-filter', 'unread')"
-            :class="readFilter === 'unread' ? 'bg-blue-600 text-white shadow' : 'text-gray-400 hover:text-gray-200'"
+            :class="readFilter === 'unread' ? 'bg-blue-600 text-white-fixed shadow' : 'text-gray-400 hover:text-gray-200'"
             class="px-3 py-1 text-xs font-medium rounded transition-all"
         >Unread Only</button>
         <button
             x-on:click="$dispatch('set-read-filter', 'read')"
-            :class="readFilter === 'read' ? 'bg-green-600 text-white shadow' : 'text-gray-400 hover:text-gray-200'"
+            :class="readFilter === 'read' ? 'bg-green-600 text-white-fixed shadow' : 'text-gray-400 hover:text-gray-200'"
             class="px-3 py-1 text-xs font-medium rounded transition-all"
         >Read Only</button>
     </div>

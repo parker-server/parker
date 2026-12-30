@@ -24,24 +24,33 @@
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
-        // Theme colors: gray and blue read from the variables in themes.css.
-        // `blue-fixed` keeps Tailwind's own blue for pages with their own color identity.
+        // Theme colors: gray, blue and white read from the variables in themes.css.
+        // `blue-fixed` is Tailwind's own blue whatever the accent, for colors that carry meaning.
+        // `white-fixed` stays white in every theme, for text on solid colors, covers and dark overlays.
         (function () {
             const steps = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950];
             const scale = (prefix) => Object.fromEntries(
                 steps.map((step) => [step, `rgb(var(--${prefix}-${step}) / <alpha-value>)`])
             );
+            // Other hues are Tailwind's own unless a theme sets the variable (e.g. `--red-400`).
+            const channels = (hex) => hex.match(/[0-9a-f]{2}/gi).map((part) => parseInt(part, 16)).join(' ');
+            const hue = (name, palette = tailwind.colors[name]) => Object.fromEntries(
+                steps.map((step) => [step, `rgb(var(--${name}-${step}, ${channels(palette[step])}) / <alpha-value>)`])
+            );
+            const hues = [
+                'slate', 'red', 'orange', 'amber', 'yellow', 'green', 'emerald', 'teal',
+                'cyan', 'sky', 'indigo', 'violet', 'purple', 'pink', 'rose',
+            ];
             tailwind.config = {
                 theme: {
                     extend: {
                         colors: {
                             gray: scale('gray'),
                             blue: scale('accent'),
-                            'blue-fixed': {
-                                50: '#eff6ff', 100: '#dbeafe', 200: '#bfdbfe', 300: '#93c5fd',
-                                400: '#60a5fa', 500: '#3b82f6', 600: '#2563eb', 700: '#1d4ed8',
-                                800: '#1e40af', 900: '#1e3a8a', 950: '#172554',
-                            },
+                            'blue-fixed': hue('blue-fixed', tailwind.colors.blue),
+                            ...Object.fromEntries(hues.map((name) => [name, hue(name)])),
+                            white: 'rgb(var(--white) / <alpha-value>)',
+                            'white-fixed': '#ffffff',
                         },
                     },
                 },
@@ -115,7 +124,7 @@
                             <div class="absolute left-0 mt-0 w-48 bg-gray-900 border border-gray-700 rounded-lg shadow-xl py-2 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50">
 
                                 <template x-for="lib in libs" :key="lib.id">
-                                    <a :href="window.parker.route('pages.library_detail', { library_id: lib.id })" class="block px-4 py-2 text-sm text-gray-300 hover:bg-blue-600 hover:text-white" x-text="lib.name"></a>
+                                    <a :href="window.parker.route('pages.library_detail', { library_id: lib.id })" class="block px-4 py-2 text-sm text-gray-300 hover:bg-blue-600 hover:text-white-fixed" x-text="lib.name"></a>
                                 </template>
 
                                 <div x-show="libs.length > 0" class="border-t border-gray-700 my-1"></div>

@@ -48,7 +48,7 @@
                 <template x-if="list?.items?.length > 0">
                     <a x-ref="startReadingLink"
                        :href="window.parker.readerRoute(list?.resume_to?.comic_id || list.items[0].id, `context_type=pull_list&context_id=${listId}`, { includeReturnTo: false })"
-                       class="bg-green-600 hover:bg-green-500 text-white px-6 py-3 md:px-4 md:py-2 rounded-lg font-bold transition-colors flex items-center gap-2 shadow-lg hover:shadow-green-900/20">
+                       class="bg-green-600 hover:bg-green-500 text-white-fixed px-6 py-3 md:px-4 md:py-2 rounded-lg font-bold transition-colors flex items-center gap-2 shadow-lg hover:shadow-green-900/20">
                         <span x-show="list?.resume_to?.status !== 'new'" x-cloak>
                             {{ lucide_icon("circle-play", "h-5 w-5 flex-shrink-0") }}
                         </span>
@@ -216,7 +216,7 @@
                 <input type="text" x-model.trim="editDesc" maxlength="500" placeholder="Description (optional)" aria-label="Stack description (optional)" class="w-full bg-gray-900 border border-gray-600 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-blue-500" @keydown.enter="submitEdit()">
                 <div class="flex gap-3 mt-6">
                     <button @click="showEditModal = false" class="flex-1 px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg">Cancel</button>
-                    <button @click="submitEdit()" :disabled="!editName.trim()" class="flex-1 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white px-4 py-3 rounded-lg font-bold">Save</button>
+                    <button @click="submitEdit()" :disabled="!editName.trim()" class="flex-1 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white-fixed px-4 py-3 rounded-lg font-bold">Save</button>
                 </div>
             </div>
         </div>

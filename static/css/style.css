@@ -19,7 +19,7 @@ body {
 }
 
 .nav-link:hover {
-    color: #fff;
+    color: rgb(var(--white));
     background: rgb(var(--accent-500) / 0.1);
 }
 
@@ -41,7 +41,7 @@ body {
 
 .btn-secondary {
     background: rgb(var(--gray-700));
-    color: white;
+    color: rgb(var(--white));
     padding: 0.5rem 1.5rem;
     border-radius: 0.5rem;
     border: none;
@@ -79,7 +79,7 @@ body {
 }
 
 .tab-button:hover {
-    color: #fff;
+    color: rgb(var(--white));
 }
 
 .tab-button.active {
