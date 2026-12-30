@@ -5,8 +5,8 @@
     <template x-if="['HERO', 'HYBRID'].includes(style) && imageUrl">
         <div class="absolute inset-0 bg-cover bg-center transition-opacity duration-700"
              :style="`background-image: url('${imageUrl}');
-                        opacity: ${style === 'HYBRID' ? '0.4' : '0.5'};
-                        filter: blur(3px) brightness(${style === 'HYBRID' ? '0.6' : '0.4'});
+                        opacity: calc(${style === 'HYBRID' ? '0.4' : '0.5'} * var(--backdrop-image-opacity));
+                        filter: blur(3px) brightness(calc(${style === 'HYBRID' ? '0.6' : '0.4'} * var(--backdrop-image-brightness))) var(--backdrop-image-tone);
                         transform: scale(1.1);`">
         </div>
     </template>
@@ -76,7 +76,7 @@ function dynamicBackground() {
                     radial-gradient(circle at 30% 80%, ${this.accent2} 0%, transparent 40%),
                     radial-gradient(circle at 90% 85%, ${this.accent3} 0%, transparent 35%),
                     linear-gradient(to bottom, rgb(var(--backdrop-base-top)) 0%, rgb(var(--backdrop-base-bottom)) 100%);
-                mix-blend-mode: screen;
+                mix-blend-mode: var(--backdrop-blend);
             `;
         },
 
@@ -84,16 +84,16 @@ function dynamicBackground() {
             // Stronger overlay in HYBRID mode for better text readability
             if (this.style === 'HYBRID') {
                 return `background: linear-gradient(to bottom,
-                    rgb(var(--backdrop-overlay) / 0.5) 0%,
-                    rgb(var(--backdrop-overlay) / 0.65) 50%,
-                    rgb(var(--backdrop-overlay) / 0.80) 100%);`;
+                    rgb(var(--backdrop-overlay) / calc(0.5 * var(--backdrop-overlay-strength))) 0%,
+                    rgb(var(--backdrop-overlay) / calc(0.65 * var(--backdrop-overlay-strength))) 50%,
+                    rgb(var(--backdrop-overlay) / calc(0.80 * var(--backdrop-overlay-strength))) 100%);`;
             }
 
             // Lighter overlay for HERO and COLORSCAPE
             return `background: linear-gradient(to bottom,
-                rgb(var(--backdrop-overlay) / 0.3) 0%,
-                rgb(var(--backdrop-overlay) / 0.5) 50%,
-                rgb(var(--backdrop-overlay) / 0.7) 100%);`;
+                rgb(var(--backdrop-overlay) / calc(0.3 * var(--backdrop-overlay-strength))) 0%,
+                rgb(var(--backdrop-overlay) / calc(0.5 * var(--backdrop-overlay-strength))) 50%,
+                rgb(var(--backdrop-overlay) / calc(0.7 * var(--backdrop-overlay-strength))) 100%);`;
         }
 
 

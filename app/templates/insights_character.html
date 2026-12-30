@@ -393,7 +393,7 @@ function characterChemistry() {
         cellStyle(cell) {
             const alpha = 0.18 + (cell.intensity * 0.62);
             const borderAlpha = 0.12 + (cell.intensity * 0.45);
-            return `background: linear-gradient(160deg, rgba(5, 150, 105, ${alpha}) 0%, rgba(30, 41, 59, 0.92) 100%); border-color: rgba(52, 211, 153, ${borderAlpha});`;
+            return `background: linear-gradient(160deg, rgb(var(--emerald-600, 5 150 105) / ${alpha}) 0%, rgb(var(--slate-800, 30 41 59) / 0.92) 100%); border-color: rgb(var(--emerald-400, 52 211 153) / ${borderAlpha});`;
         },
 
         buildSearchUrl(pair) {

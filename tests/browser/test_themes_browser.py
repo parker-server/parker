@@ -75,6 +75,89 @@ def test_white_and_other_hues_are_tailwinds_own_until_a_theme_sets_them(page, br
 
 
 @pytest.mark.browser
+def test_light_theme_turns_the_page_and_its_colors_around(page, browser_server):
+    page.goto(f"{browser_server['base_url']}/insights", wait_until="networkidle")
+    page.evaluate(
+        """() => {
+            document.documentElement.dataset.theme = 'light';
+            document.documentElement.dataset.accent = 'emerald';
+            for (const name of ['text-white', 'text-white-fixed', 'text-red-400', 'bg-red-900/30']) {
+                const probe = document.createElement('span');
+                probe.id = `probe-${name.replace('/', '-')}`;
+                probe.className = name;
+                document.body.append(probe);
+            }
+        }"""
+    )
+    page.wait_for_function("getComputedStyle(document.getElementById('probe-text-red-400')).color === 'rgb(185, 28, 28)'")
+
+    # A pale page with dark text...
+    assert _color(page, "body", "backgroundColor") == "rgb(243, 244, 246)"
+    assert _color(page, "#probe-text-white", "color") == "rgb(17, 24, 39)"
+    # ...where colored text takes the dark end of its scale and tints the pale end,
+    assert _color(page, "#probe-bg-red-900-30", "backgroundColor") == "rgba(254, 226, 226, 0.3)"
+    # the accent turns around the same way,
+    assert _color(page, "p.text-blue-300", "color") == "rgb(6, 78, 59)"
+    # and text on solid colors stays white.
+    assert _color(page, "#probe-text-white-fixed", "color") == "rgb(255, 255, 255)"
+
+
+@pytest.mark.browser
+def test_light_theme_shows_the_cover_backdrop_light_instead_of_dimmed(page, browser_server):
+    seed = browser_server["seed"]
+    page.goto(f"{browser_server['base_url']}/comics/{seed['active_comic_id']}", wait_until="networkidle")
+    cover = "div.bg-cover"
+    page.wait_for_selector(cover, state="attached")
+    assert page.evaluate("window.parker.page_color_context.backgroundStyle") == "HERO"
+
+    # Dark themes dim the cover and wash it with the page color...
+    assert _color(page, cover, "opacity") == "0.5"
+    assert _color(page, cover, "filter") == "blur(3px) brightness(0.4) saturate(1)"
+
+    # ...while Light shows it in full, with its dark ink lifted, and washes it toward white.
+    page.evaluate("document.documentElement.dataset.theme = 'light'")
+    # The cover fades between opacities, so wait for it to settle.
+    page.wait_for_function("getComputedStyle(document.querySelector('div.bg-cover')).opacity === '1'", timeout=2000)
+    assert _color(page, cover, "filter") == "blur(3px) brightness(1) contrast(0.35) brightness(1.8) saturate(1.6)"
+    assert page.eval_on_selector(cover, "el => getComputedStyle(el.parentElement.lastElementChild).backgroundImage").startswith(
+        "linear-gradient(rgba(255, 255, 255, 0.24)"
+    )
+
+
+@pytest.mark.browser
+def test_comicbookroundup_logo_takes_the_themes_text_color(page, browser_server):
+    seed = browser_server["seed"]
+    reviews = {
+        "enabled": True,
+        "status": "matched",
+        "source_issue_url": "https://comicbookroundup.com/comic-books/reviews/test/1",
+        "reviews": [{"id": 1, "source_name": "Test Critic", "score": 8.5, "excerpt": "Good."}],
+    }
+    page.route("**/external-reviews", lambda route: route.fulfill(json=reviews))
+    page.goto(f"{browser_server['base_url']}/comics/{seed['active_comic_id']}", wait_until="networkidle")
+    logo = page.get_by_role("img", name="ComicBookRoundup")
+    logo.wait_for()
+
+    # The logo is white artwork, so on Light it takes the dark text color instead.
+    assert _color(page, "[data-testid='cbr-logo']", "backgroundColor") == "rgb(255, 255, 255)"
+    page.evaluate("document.documentElement.dataset.theme = 'light'")
+    assert _color(page, "[data-testid='cbr-logo']", "backgroundColor") == "rgb(17, 24, 39)"
+    assert "CBR_Logo.svg" in _color(page, "[data-testid='cbr-logo']", "maskImage")
+
+
+@pytest.mark.browser
+def test_accent_swatches_show_each_accent_on_the_light_theme(page, browser_server):
+    page.goto(f"{browser_server['base_url']}/user/settings", wait_until="networkidle")
+    page.evaluate("document.documentElement.dataset.theme = 'light'")
+
+    # Each swatch carries its own accent, in the Light theme's version.
+    accent_400 = "el => getComputedStyle(el).getPropertyValue('--accent-400').trim()"
+    assert page.eval_on_selector('[data-accent-option="cyan"]', accent_400) == "21 94 117"
+    assert page.eval_on_selector('[data-accent-option="violet"]', accent_400) == "109 40 217"
+    assert _color(page, '[data-accent-option="cyan"]', "backgroundColor") == "rgb(7, 140, 172)"
+
+
+@pytest.mark.browser
 def test_timeline_color_pairs_keep_their_blue_whatever_the_accent(page, browser_server):
     page.goto(f"{browser_server['base_url']}/timelines", wait_until="networkidle")
     page.evaluate("document.documentElement.dataset.accent = 'emerald'")

@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.1.55",
+    "audience": "all",
+    "title": "A Light theme",
+    "body": "Prefer a bright screen? Pick the new Light theme under Account Settings, Appearance. It works with every accent color. Covers keep their colors, and the reader stays dark so pages are easy on the eyes.",
+    "link": "/user/settings#appearance"
+  },
+  {
     "version": "0.1.53",
     "audience": "all",
     "title": "A bigger, better search",
