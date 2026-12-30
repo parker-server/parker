@@ -1,6 +1,6 @@
 # Parker Comic Server
 
-Parker is a self‑hosted media server for comic books (CBZ/CBR). It follows a **“Filesystem is Truth”** philosophy, parsing metadata directly from `ComicInfo.xml` inside archives. Parker is currently at **Version 0.1.52 (Stable)**.
+Parker is a self‑hosted media server for comic books (CBZ/CBR). It follows a **“Filesystem is Truth”** philosophy, parsing metadata directly from `ComicInfo.xml` inside archives. Parker is currently at **Version 0.1.54 (Stable)**.
 
 https://github.com/parker-server/parker/wiki/Getting-Started
 
@@ -27,6 +27,8 @@ https://github.com/parker-server/parker/wiki/Getting-Started
   - Age-rating-aware access control
   - Comic file downloads from the issue page and OPDS, controlled by a site-wide **Allow Comic Downloads** setting plus a per-user download permission (admins can always download)
   - Admin-enforced password changes for accounts created or reset with temporary passwords
+  - Sign-in lockout: after 5 wrong passwords in a row (sign-in page or OPDS Basic Auth), an account is locked for 15 minutes. Change both or turn lockout off under Settings → Security; admins can unlock an account early in Users. Every failed sign-in gets the same message, so it never reveals whether an account exists or is locked, and sessions already signed in keep working
+  - Admins can deactivate an account in Users, which signs that person out and blocks sign-in and OPDS until it is turned back on
   - Anonymous Social Insights participation is enabled for new users by default, with an account-level opt-out
   - Avatar uploads
   - Site themes: each reader picks a theme (Default, Midnight, Noir, Newsprint, Light) and an accent color (Blue, Cyan, Amber, Emerald, Violet) under Account Settings → Appearance. The choice is saved to their account and shown on every page except the reader. Admins set the default theme and accent under Settings → Appearance, and can turn user themes off under Settings → Features
@@ -124,7 +126,8 @@ https://github.com/parker-server/parker/wiki/Getting-Started
   - The Advanced Search address follows the current search, so Back from a result restores it and searches can be bookmarked or shared
   - Saved searches → Smart Lists
   - Secure autocomplete
-  - Navbar quick search matches every typed word in any order, ignoring punctuation (e.g. "brother lono 100 bullets" finds "100 Bullets: Brother Lono"), with the closest matches listed first, and a "See all matching series" link that opens Advanced Search in Series mode
+  - Omnibox: click the navbar search or press Ctrl+K for a large search panel (full screen on phones) that finds series, issues by title, creators, characters, teams, locations, collections, reading lists and stacks, with covers, filters by type, arrow-key navigation, and recently opened results
+  - The Omnibox matches every typed word in any order, ignoring punctuation (e.g. "brother lono 100 bullets" finds "100 Bullets: Brother Lono"), with the closest matches listed first, and a "See all matching series" link that opens Advanced Search in Series mode
 
 - **OPDS Support**
   - OPDS 1.2 compliant feeds
@@ -262,6 +265,20 @@ INITIAL_ADMIN_PASSWORD=<your initial admin password>
 
 After an active administrator exists, Parker ignores these bootstrap values so
 upgrades do not reset or overwrite existing accounts.
+
+### Unlocking a Locked-Out Admin
+
+Too many wrong passwords lock an account for a while (15 minutes by default),
+and admins are no exception. The lock ends on its own, and another admin, or the
+same admin on a device that is still signed in, can click **Unlock** in Users.
+If neither is possible, unlock the account from the server:
+
+```bash
+docker compose exec parker python -m app.services.login_lockout --unlock admin
+```
+
+Replace `admin` with the username. This only clears the lock; it does not change
+the password or turn a deactivated account back on.
 
 ### OPDS Reader Compatibility
 

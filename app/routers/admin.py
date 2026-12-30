@@ -22,17 +22,17 @@ WIKI_URL = "https://github.com/parker-server/parker/wiki"
 
 
 @router.get("/", response_class=HTMLResponse, name="dashboard", tags=['admin'])
-async def admin_dashboard(request: Request, admin_user: AdminUser):
+def admin_dashboard(request: Request, admin_user: AdminUser):
     """Admin Dashboard / Hub"""
     return templates.TemplateResponse(request=request, name="admin/dashboard.html")
 
 @router.get("/jobs", response_class=HTMLResponse, name="jobs", tags=['admin'])
-async def admin_jobs_page(request: Request, admin_user: AdminUser):
+def admin_jobs_page(request: Request, admin_user: AdminUser):
     """Serve the Admin Job History page"""
     return templates.TemplateResponse(request=request, name="admin/jobs.html")
 
 @router.get("/users", response_class=HTMLResponse, name="users", tags=['admin'])
-async def admin_users_page(request: Request, admin_user: AdminUser, db: SessionDep):
+def admin_users_page(request: Request, admin_user: AdminUser, db: SessionDep):
     """Serve the Admin User Management page"""
     # A missing setting counts as enabled, matching user_can_download().
     downloads_enabled = SettingsService(db).get(setting_keys.SERVER_DOWNLOADS_ENABLED) is not False
@@ -42,52 +42,52 @@ async def admin_users_page(request: Request, admin_user: AdminUser, db: SessionD
     })
 
 @router.get("/libraries", response_class=HTMLResponse, name="libraries", tags=['admin'])
-async def admin_libraries_page(request: Request, admin_user: AdminUser):
+def admin_libraries_page(request: Request, admin_user: AdminUser):
     """Serve the Admin library Management page"""
     return templates.TemplateResponse(request=request, name="admin/libraries.html")
 
 @router.get("/tasks", response_class=HTMLResponse, name="tasks", tags=['admin'])
-async def admin_tasks_page(request: Request, admin_user: AdminUser):
+def admin_tasks_page(request: Request, admin_user: AdminUser):
     """Serve the Admin Tasks page"""
     return templates.TemplateResponse(request=request, name="admin/tasks.html")
 
 @router.get("/stats", response_class=HTMLResponse, name="stats", tags=['admin'])
-async def admin_stats_page(request: Request, admin_user: AdminUser):
+def admin_stats_page(request: Request, admin_user: AdminUser):
     """Serve the Admin Statistics page"""
     return templates.TemplateResponse(request=request, name="admin/stats.html")
 
 @router.get("/settings", response_class=HTMLResponse, name="settings", tags=['admin'])
-async def admin_settings_page(request: Request, admin_user: AdminUser):
+def admin_settings_page(request: Request, admin_user: AdminUser):
     """Serve the Admin Settings page"""
     return templates.TemplateResponse(request=request, name="admin/settings.html")
 
 @router.get("/reports", response_class=HTMLResponse, name="reports", tags=['admin'])
-async def admin_reports_index_page(request: Request, admin_user: AdminUser):
+def admin_reports_index_page(request: Request, admin_user: AdminUser):
     """Serve the Admin index report page"""
     return templates.TemplateResponse(request=request, name="admin/reports/index.html")
 
 @router.get("/reports/missing", response_class=HTMLResponse, name="reports_missing", tags=['admin'])
-async def admin_reports_missing_page(request: Request, admin_user: AdminUser):
+def admin_reports_missing_page(request: Request, admin_user: AdminUser):
     """Serve the Admin Missing report page"""
     return templates.TemplateResponse(request=request, name="admin/reports/missing.html")
 
 @router.get("/reports/storage", response_class=HTMLResponse, name="reports_storage", tags=['admin'])
-async def admin_reports_storage_page(request: Request, admin_user: AdminUser):
+def admin_reports_storage_page(request: Request, admin_user: AdminUser):
     """Serve the Admin Storage report page"""
     return templates.TemplateResponse(request=request, name="admin/reports/storage.html")
 
 @router.get("/reports/metadata", response_class=HTMLResponse, name="reports_metadata", tags=['admin'])
-async def admin_reports_metadata_page(request: Request, admin_user: AdminUser):
+def admin_reports_metadata_page(request: Request, admin_user: AdminUser):
     """Serve the Admin Metadata report page"""
     return templates.TemplateResponse(request=request, name="admin/reports/metadata.html")
 
 @router.get("/reports/duplicates", response_class=HTMLResponse, name="reports_duplicates", tags=['admin'])
-async def admin_reports_duplicates_page(request: Request, admin_user: AdminUser):
+def admin_reports_duplicates_page(request: Request, admin_user: AdminUser):
     """Serve the Admin Duplicates report page"""
     return templates.TemplateResponse(request=request, name="admin/reports/duplicates.html")
 
 @router.get("/reports/corrupt", response_class=HTMLResponse, name="reports_corrupt", tags=['admin'])
-async def admin_reports_corrupt_page(request: Request, admin_user: AdminUser):
+def admin_reports_corrupt_page(request: Request, admin_user: AdminUser):
     """Serve the Admin Duplicates report page"""
     return templates.TemplateResponse(request=request, name="admin/reports/corrupt.html")
 
@@ -99,25 +99,25 @@ def admin_problems_page(request: Request, admin_user: AdminUser, db: SessionDep)
     })
 
 @router.get("/migration", response_class=HTMLResponse, name="migration", tags=['admin'])
-async def admin_migration_page(request: Request, admin_user: AdminUser):
+def admin_migration_page(request: Request, admin_user: AdminUser):
     """Serve the Admin migration page"""
     return templates.TemplateResponse(request=request, name="admin/migration.html")
 
 
 @router.get("/cbl-sources", response_class=HTMLResponse, name="cbl_sources", tags=['admin'])
-async def admin_cbl_sources_page(request: Request, admin_user: AdminUser):
+def admin_cbl_sources_page(request: Request, admin_user: AdminUser):
     """Serve the Admin CBL Reading Lists page"""
     return templates.TemplateResponse(request=request, name="admin/cbl_sources.html")
 
 
 @router.get("/promoted-rails", response_class=HTMLResponse, name="promoted_rails", tags=['admin'])
-async def admin_promoted_rails_page(request: Request, admin_user: AdminUser):
+def admin_promoted_rails_page(request: Request, admin_user: AdminUser):
     """Serve the administrator-managed, scheduled Home rail page."""
     return templates.TemplateResponse(request=request, name="admin/promoted_rails.html")
 
 
 @router.get("/promoted-rails/{rail_id}/query", response_class=HTMLResponse, name="promoted_rail_query", tags=['admin'])
-async def admin_promoted_rail_query_page(
+def admin_promoted_rail_query_page(
         request: Request,
         rail_id: int,
         db: SessionDep,
@@ -135,7 +135,7 @@ async def admin_promoted_rail_query_page(
 
 
 @router.get("/about", response_class=HTMLResponse, name="about", tags=['admin'])
-async def admin_about_page(request: Request, admin_user: AdminUser):
+def admin_about_page(request: Request, admin_user: AdminUser):
     """Serve the Admin About page"""
 
     context = {
@@ -157,7 +157,7 @@ async def admin_about_page(request: Request, admin_user: AdminUser):
 
 
 @router.get("/diagnostics", response_class=HTMLResponse, name="diagnostics", tags=['admin'])
-async def admin_diagnostics_page(request: Request, db: SessionDep, admin_user: AdminUser):
+def admin_diagnostics_page(request: Request, db: SessionDep, admin_user: AdminUser):
     """Serve the Admin diagnostics page."""
     diagnostics = collect_startup_diagnostics(
         db,
@@ -181,7 +181,7 @@ async def admin_diagnostics_page(request: Request, db: SessionDep, admin_user: A
 
 
 @router.get("/logs/download", name="download_logs", tags=['admin'])
-async def download_latest_log(admin_user: AdminUser):
+def download_latest_log(admin_user: AdminUser):
     """
     Finds the most recent .log file in the log directory and serves it.
     """

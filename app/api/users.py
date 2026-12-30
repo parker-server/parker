@@ -10,9 +10,10 @@ from sqlalchemy import func, not_, and_
 
 
 from app.api.deps import SessionDep, AdminUser, CurrentUser, PaginatedResponse, PaginationParams, release_db_connection
+from app.api.pull_lists import get_visible_item_count
 from app.config import settings
 from app.core import setting_keys
-from app.core.comic_helpers import get_thumbnail_url, get_banned_comic_condition, get_series_age_restriction
+from app.core.comic_helpers import filter_series_query_to_user, get_thumbnail_url, get_banned_comic_condition
 from app.core.security import verify_password, get_password_hash, forget_password_change_status
 from app.core.themes import ACCENTS, THEMES
 from app.models.comic import Comic, Volume
@@ -22,6 +23,7 @@ from app.models.reading_progress import ReadingProgress
 from app.models.pull_list import PullList, PullListItem
 from app.schemas.opds_token import OPDSTokenCreateRequest, OPDSTokenCreateResponse, OPDSTokenResponse
 from app.services.images import ImageService
+from app.services.login_lockout import active_lock_until, clear_failed_logins
 from app.services.opds_tokens import create_opds_token, list_active_opds_tokens, revoke_opds_token
 from app.services.settings_service import SettingsService
 from app.services.statistics import StatisticsService
@@ -84,6 +86,7 @@ class UserListResponse(BaseModel):
     must_change_password: bool
     last_login: Optional[datetime]
     created_at: datetime
+    locked_until: Optional[datetime] = None
     # We don't necessarily need to return the full library objects in the list view,
     # but we might want the IDs for the edit form.
     accessible_library_ids: List[int] = []
@@ -142,11 +145,10 @@ def get_user_dashboard(db: SessionDep, current_user: CurrentUser):
     dashboard_payload = stats_service.get_dashboard_payload()
 
     # Security filters
-    series_age_filter = get_series_age_restriction(current_user)
     banned_condition = get_banned_comic_condition(current_user)
 
-    # === PULL LISTS (with eager loading) ===
-    pull_lists_query = db.query(PullList).options(selectinload(PullList.items)) \
+    # === PULL LISTS (with visible item counts) ===
+    pull_lists_query = db.query(PullList, get_visible_item_count(current_user).label("comic_count")) \
         .filter(PullList.user_id == current_user.id) \
         .order_by(PullList.updated_at.desc())
 
@@ -170,8 +172,7 @@ def get_user_dashboard(db: SessionDep, current_user: CurrentUser):
         ReadingProgress.current_page > 0
     )
 
-    if series_age_filter is not None:
-        recent_progress_query = recent_progress_query.filter(series_age_filter)
+    recent_progress_query = filter_series_query_to_user(recent_progress_query, current_user)
 
     recent_progress = recent_progress_query \
         .order_by(ReadingProgress.last_read_at.desc()) \
@@ -196,7 +197,7 @@ def get_user_dashboard(db: SessionDep, current_user: CurrentUser):
             "avatar_url": f"/api/users/{current_user.id}/avatar" if current_user.avatar_path else None,
             "social_insights_enabled": current_user.social_insights_enabled,
         },
-        "pull_lists": [{"id": pl.id, "name": pl.name, "count": len(pl.items)} for pl in pull_lists],
+        "pull_lists": [{"id": pl.id, "name": pl.name, "count": count or 0} for pl, count in pull_lists],
         "continue_reading": continue_reading,
         **dashboard_payload,
     }
@@ -417,6 +418,7 @@ def list_users(
             "email": u.email,
             "created_at": u.created_at,
             "last_login": u.last_login,
+            "locked_until": active_lock_until(u),
             "accessible_library_ids": [lib.id for lib in u.accessible_libraries],
             "max_age_rating": u.max_age_rating,
             "allow_unknown_age_ratings": u.allow_unknown_age_ratings,
@@ -491,8 +493,12 @@ def update_user(
     if updates.password:
         user.hashed_password = get_password_hash(updates.password)
     if updates.is_superuser is not None:
+        if user.id == admin.id and not updates.is_superuser:
+            raise HTTPException(status_code=400, detail="Cannot remove your own admin role")
         user.is_superuser = updates.is_superuser
     if updates.is_active is not None:
+        if user.id == admin.id and not updates.is_active:
+            raise HTTPException(status_code=400, detail="Cannot deactivate yourself")
         user.is_active = updates.is_active
     if updates.must_change_password is not None:
         user.must_change_password = updates.must_change_password
@@ -526,6 +532,20 @@ def update_user(
     db.commit()
 
     return {"message": "User updated"}
+
+# Unlock a user locked out by wrong passwords
+@router.post("/{user_id}/unlock", tags=["admin"], name="unlock")
+def unlock_user(
+        user_id: int,
+        db: SessionDep,
+        admin: AdminUser
+):
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    clear_failed_logins(db, user)
+    return {"message": "User unlocked"}
 
 # 4. Delete User
 @router.delete("/{user_id}", tags=["admin"], name="delete")

@@ -553,7 +553,10 @@ class SearchService:
             else:
                 return Comic.credits.any(ComicCredit.role == field)
         elif field == 'pull_list':
-            return ~Comic.pull_list_items.any() if is_empty else Comic.pull_list_items.any()
+            in_own_list = Comic.pull_list_items.any(
+                PullListItem.pull_list.has(PullList.user_id == self.user.id)
+            )
+            return ~in_own_list if is_empty else in_own_list
 
         # For simple fields
         column = text_field_map.get(field)

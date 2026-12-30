@@ -222,3 +222,13 @@ def test_corrupt_files_report_filters_and_paginates(admin_client, db):
     assert payload["total"] == 2
     assert len(payload["items"]) == 1
     assert payload["items"][0]["page_count"] in [1, 2]
+
+
+def test_report_routes_are_sync_so_they_run_in_the_threadpool():
+    # Reports read the whole library. An async route would run those blocking
+    # queries on the event loop and stall the whole worker.
+    import inspect
+    from app.api.reports import router
+
+    async_routes = [route.path for route in router.routes if inspect.iscoroutinefunction(route.endpoint)]
+    assert async_routes == []

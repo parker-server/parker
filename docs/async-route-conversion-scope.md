@@ -92,11 +92,12 @@ Batches, busiest pages first. Run the related tests after each batch.
 - [x] `api/series.py` (8), `api/comics.py` (8), `api/volumes.py` (5), `api/progress.py` (6), `api/reader.py` (1)
 - [x] `routers/opds.py` (12), in 0.1.51
 - [x] `api/libraries.py` (17), `api/users.py` (12), in 0.1.53
-- [ ] `routers/admin.py` (20), `api/reports.py` (7), `api/jobs.py` (5), `api/tasks.py` (3), `api/stats.py` (4)
-- [ ] The rest of `app/api/`: bookmarks, reading lists, collections, saved searches, auth, search, batch, people, CBL sources (26)
+- [x] `routers/admin.py` (20), `api/reports.py` (7), `api/jobs.py` (5), `api/tasks.py` (3), `api/stats.py` (4), in 0.1.55
+- [ ] The rest of `app/api/`: bookmarks, reading lists, collections, saved searches, auth, search suggestions, batch, people, CBL sources (25)
 - [x] `api/insights.py` (3), converted early with the chemistry query speed-up
 - [x] `api/timelines.py` (2), converted early with the timeline query speed-up
 - [x] `get_version_check` (`stats.py`), now plain `def` after the release notification work
+- [x] `quick_search` (`api/search.py`), converted early with the Omnibox in 0.1.53
 - [ ] The 7 CBL and upload routes from the table above
 - [ ] Full test suite
 
@@ -129,6 +130,7 @@ Only module- and class-level state is shared. Local variables, the request's DB 
 - Class-level dicts (`SettingsService.DEFAULTS`, `SchedulerService._TASK_REGISTRY`, `CreditService.ROLE_MAPPING`): never changed after startup.
 - Scan job queue (`scan_manager.add_*_task`): checks for an existing job, then adds one. This can already race across the 4 workers; the worst case is a duplicate job from a near-simultaneous double click.
 - Reading progress saves (`api/progress.py`): the reader sent a save on every page turn without waiting for the last one. Two overlapping saves for one comic both read the old page, so the activity log counted pages twice, and the saves could finish out of order and leave progress a page behind. This could already happen across workers. Fixed with the conversion: the reader now sends one save at a time and folds page turns made during a save into one save of the latest page.
+- Backups (`services/backup.py`): not in-memory state, but two backups started in the same second wrote to the same temporary files, so one could fail or damage the other. This could already happen across workers. Fixed with the conversion of the manual backup route: each backup's temporary files now have a random part in their names.
 - Star, follow and rating writes: the same "look up, then add" pattern, but each table's primary key stops duplicates, so the worst case is an error on a double click.
 
 `home.py`, `cover_murals.py`, pull lists and smart lists already run in threads today. So this is a check while converting, not a known problem: any converted function that changes module-level state needs a lock, or must be harmless when two requests race.

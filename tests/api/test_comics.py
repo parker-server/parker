@@ -1203,6 +1203,31 @@ def test_cover_manifest_reading_list_pull_list_and_collection_ordering(auth_clie
     assert [i["comic_id"] for i in collection_resp.json()["items"]] == [c2.id, c3.id, c1.id]
 
 
+def test_cover_manifest_hides_another_users_pull_list(auth_client, db, normal_user):
+    library, _, volume = _create_graph(db, lib_name="comic-manifest-private", series_name="Private Manifest")
+    comic = create_comic(
+        db, volume, library.active_root, "private-1.cbz",
+        number="1", title="Private #1", filename="private-1.cbz",
+    )
+    other_user = User(username="otherstack", email="otherstack@example.com", hashed_password="fakehash")
+    db.add(other_user)
+    db.flush()
+    their_list = PullList(user_id=other_user.id, name="Private Stack")
+    db.add(their_list)
+    db.flush()
+    db.add(PullListItem(pull_list_id=their_list.id, comic_id=comic.id, sort_order=0))
+    normal_user.accessible_libraries.append(library)
+    db.commit()
+
+    response = auth_client.get(
+        f"/api/comics/covers/manifest?context_type=pull_list&context_id={their_list.id}"
+    )
+
+    assert response.status_code == 200
+    assert response.json()["total"] == 0
+    assert response.json()["items"] == []
+
+
 def test_cover_manifest_hides_items_outside_user_library(auth_client, db):
     library, _, volume = _create_graph(db, lib_name="comic-manifest-hidden", series_name="Hidden Manifest")
     comic = create_comic(

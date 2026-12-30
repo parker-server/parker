@@ -1,4 +1,8 @@
 import logging
+from datetime import datetime, timedelta, timezone
+
+from app.core import setting_keys
+from app.services.settings_service import SettingsService
 
 from app.core.security import create_access_token, create_refresh_token
 
@@ -275,3 +279,112 @@ def test_required_password_change_page_and_password_update_are_allowed(client, d
         headers={"Authorization": f"Bearer {token}"},
     )
     assert preferences.status_code == 200
+
+
+def _set_lockout(db, attempts: int, minutes: int = 15) -> None:
+    settings_service = SettingsService(db)
+    settings_service.initialize_defaults()
+    settings_service.update(setting_keys.SECURITY_LOGIN_LOCKOUT_ATTEMPTS, attempts)
+    settings_service.update(setting_keys.SECURITY_LOGIN_LOCKOUT_MINUTES, minutes)
+
+
+def _login(client, username: str, password: str):
+    return client.post("/api/auth/token", data={"username": username, "password": password})
+
+
+def test_login_locks_account_after_too_many_wrong_passwords(client, db, normal_user):
+    _set_lockout(db, attempts=3, minutes=10)
+
+    for _ in range(3):
+        failed = _login(client, normal_user.username, "wrong-password")
+        assert failed.status_code == 401
+
+    db.refresh(normal_user)
+    assert normal_user.locked_until is not None
+    assert normal_user.failed_login_count == 0
+
+    # The right password is refused while locked, with the same message.
+    locked = _login(client, normal_user.username, "test1234")
+    assert locked.status_code == 401
+    assert locked.json()["detail"] == failed.json()["detail"]
+
+
+def test_login_failure_message_is_the_same_for_every_account(client, db, normal_user):
+    _set_lockout(db, attempts=5, minutes=15)
+
+    unknown = _login(client, "nobody-here", "whatever")
+    wrong = _login(client, normal_user.username, "wrong-password")
+
+    expected = "Incorrect username or password. Too many failed attempts pause sign-in for 15 minutes."
+    assert unknown.status_code == wrong.status_code == 401
+    assert unknown.json()["detail"] == wrong.json()["detail"] == expected
+
+
+def test_login_lockout_ends_after_its_time(client, db, normal_user):
+    _set_lockout(db, attempts=3)
+    normal_user.locked_until = datetime.now(timezone.utc) - timedelta(minutes=1)
+    normal_user.failed_login_count = 2
+    db.commit()
+
+    response = _login(client, normal_user.username, "test1234")
+
+    assert response.status_code == 200
+    db.refresh(normal_user)
+    assert normal_user.locked_until is None
+    assert normal_user.failed_login_count == 0
+
+
+def test_successful_login_resets_wrong_password_count(client, db, normal_user):
+    _set_lockout(db, attempts=3)
+
+    _login(client, normal_user.username, "wrong-password")
+    _login(client, normal_user.username, "wrong-password")
+    assert _login(client, normal_user.username, "test1234").status_code == 200
+
+    db.refresh(normal_user)
+    assert normal_user.failed_login_count == 0
+    assert _login(client, normal_user.username, "wrong-password").status_code == 401
+    db.refresh(normal_user)
+    assert normal_user.locked_until is None
+
+
+def test_login_lockout_off_when_attempts_is_zero(client, db, normal_user):
+    _set_lockout(db, attempts=0)
+
+    for _ in range(10):
+        response = _login(client, normal_user.username, "wrong-password")
+    assert response.json()["detail"] == "Incorrect username or password"
+
+    db.refresh(normal_user)
+    assert normal_user.locked_until is None
+    assert _login(client, normal_user.username, "test1234").status_code == 200
+
+
+def test_login_refuses_inactive_user_with_the_usual_message(client, db, normal_user):
+    normal_user.is_active = False
+    db.commit()
+
+    response = _login(client, normal_user.username, "test1234")
+
+    assert response.status_code == 401
+    assert response.json()["detail"].startswith("Incorrect username or password")
+
+
+def test_refresh_access_token_rejects_inactive_user(client, db, normal_user):
+    refresh_token = create_refresh_token(subject=normal_user.username)
+    normal_user.is_active = False
+    db.commit()
+
+    response = client.post("/api/auth/refresh", json={"refresh_token": refresh_token})
+
+    assert response.status_code == 401
+
+
+def test_refresh_access_token_still_works_while_locked(client, db, normal_user):
+    refresh_token = create_refresh_token(subject=normal_user.username)
+    normal_user.locked_until = datetime.now(timezone.utc) + timedelta(minutes=10)
+    db.commit()
+
+    response = client.post("/api/auth/refresh", json={"refresh_token": refresh_token})
+
+    assert response.status_code == 200

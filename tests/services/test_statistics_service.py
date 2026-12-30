@@ -1,3 +1,4 @@
+import json
 from datetime import datetime, time, timedelta, timezone
 
 from app.models.activity_log import ActivityLog
@@ -10,8 +11,10 @@ from app.services.statistics import StatisticsService
 from tests.factories import create_library_with_root
 
 
-def _create_series_volume(db, prefix: str):
+def _create_series_volume(db, prefix: str, user=None):
     library = create_library_with_root(db, f"{prefix}-lib", f"/tmp/{prefix}-lib")
+    if user is not None:
+        user.accessible_libraries.append(library)
     series = Series(name=f"{prefix}-series", library=library)
     volume = Volume(series=series, volume_number=1)
     db.add_all([series, volume])
@@ -71,8 +74,8 @@ def _midday(day):
 def test_year_wrapped_populated_payload(db, normal_user):
     year = 2025
 
-    series_a, volume_a = _create_series_volume(db, "year-a")
-    series_b, volume_b = _create_series_volume(db, "year-b")
+    series_a, volume_a = _create_series_volume(db, "year-a", user=normal_user)
+    series_b, volume_b = _create_series_volume(db, "year-b", user=normal_user)
 
     comic_a1 = _create_comic(db, volume_a, "year-a1", "1", 200)
     comic_a2 = _create_comic(db, volume_a, "year-a2", "2", 200)
@@ -136,7 +139,7 @@ def test_year_wrapped_populated_payload(db, normal_user):
     assert payload["favorites"]["top_genre"] == {"name": "Year Genre A", "count": 2}
     assert payload["favorites"]["top_character"] == {"name": "Year Character A", "appearances": 2}
 
-    assert payload["highlights"]["busiest_month"] == {"name": "January", "comics_read": 3}
+    assert payload["highlights"]["busiest_month"] == {"name": "January", "comics_read": 2}
     assert payload["highlights"]["longest_streak"] == 2
     assert payload["highlights"]["longest_series_completed"] == {"name": series_a.name, "issues_completed": 2}
 
@@ -147,6 +150,23 @@ def test_year_wrapped_populated_payload(db, normal_user):
         "pages_per_active_day": 40.0,
         "avg_burst": 40.0,
     }
+
+
+def test_year_wrapped_busiest_month_uses_read_date_not_cover_month(db, normal_user):
+    year = 2025
+    _, volume = _create_series_volume(db, "busy", user=normal_user)
+    # Cover months are all different in July, and all the same across the other reads
+    reads = [(7, 1), (7, 2), (7, 3), (3, 11), (4, 11)]
+    for number, (read_month, cover_month) in enumerate(reads, start=1):
+        comic = _create_comic(db, volume, f"busy-{number}", str(number), 20)
+        comic.month = cover_month
+        read_at = _midday(datetime(year, read_month, number))
+        _add_progress(db, normal_user.id, comic.id, 20, read_at=read_at, created_at=read_at)
+    db.commit()
+
+    payload = StatisticsService(db, normal_user).get_year_wrapped(year)
+
+    assert payload["highlights"]["busiest_month"] == {"name": "July", "comics_read": 3}
 
 
 def test_year_wrapped_empty_year_uses_fallbacks_and_age_filter_path(db, normal_user):
@@ -192,7 +212,7 @@ def test_active_streak_returns_zero_when_no_activity(db, normal_user):
 
 
 def test_active_streak_returns_zero_for_stale_activity(db, normal_user):
-    _, volume = _create_series_volume(db, "stale")
+    _, volume = _create_series_volume(db, "stale", user=normal_user)
     comic = _create_comic(db, volume, "stale-1", "1", 20)
 
     stale_date = _midday((datetime.now(timezone.utc) - timedelta(days=3)).date())
@@ -203,7 +223,7 @@ def test_active_streak_returns_zero_for_stale_activity(db, normal_user):
 
 
 def test_active_streak_counts_consecutive_days_until_gap(db, normal_user):
-    _, volume = _create_series_volume(db, "streak")
+    _, volume = _create_series_volume(db, "streak", user=normal_user)
     comic = _create_comic(db, volume, "streak-1", "1", 20)
 
     today = datetime.now(timezone.utc).date()
@@ -215,3 +235,117 @@ def test_active_streak_counts_consecutive_days_until_gap(db, normal_user):
     db.commit()
 
     assert StatisticsService(db, normal_user).get_active_streak() == 3
+
+
+def _seed_tagged_read(db, user, prefix: str, *, issues: int, read_at: datetime, library_user=None):
+    """Create a fully tagged series and mark every issue read, whether or not the user can see it."""
+    series, volume = _create_series_volume(db, prefix, user=library_user)
+    writer = Person(name=f"{prefix} writer")
+    artist = Person(name=f"{prefix} artist")
+    genre = Genre(name=f"{prefix} genre")
+    character = Character(name=f"{prefix} character")
+    db.add_all([writer, artist, genre, character])
+    db.flush()
+
+    for number in range(1, issues + 1):
+        comic = _create_comic(db, volume, f"{prefix}-{number}", str(number), 20)
+        comic.publisher = f"{prefix} publisher"
+        comic.genres.append(genre)
+        comic.characters.append(character)
+        db.add_all([
+            ComicCredit(comic_id=comic.id, person_id=writer.id, role="writer"),
+            ComicCredit(comic_id=comic.id, person_id=artist.id, role="penciller"),
+        ])
+        _add_progress(db, user.id, comic.id, 20, read_at=read_at, created_at=read_at)
+        _add_activity(db, user.id, comic.id, 20, at=read_at)
+
+    db.commit()
+    return series
+
+
+def test_dashboard_stats_leave_out_inaccessible_libraries(db, normal_user):
+    today = datetime.now(timezone.utc).date()
+    visible_day = today - timedelta(days=1)
+    hidden_day = today - timedelta(days=5)
+    _seed_tagged_read(db, normal_user, "visible", issues=1, read_at=_midday(visible_day), library_user=normal_user)
+    _seed_tagged_read(db, normal_user, "hidden", issues=3, read_at=_midday(hidden_day))
+
+    payload = StatisticsService(db, normal_user).get_dashboard_payload()
+
+    assert "hidden" not in json.dumps(payload)
+    assert payload["stats"]["issues_read"] == 1
+    assert payload["stats"]["pages_turned"] == 20
+    assert payload["stats"]["series_explored"] == 1
+    assert payload["stats"]["series_completed"] == 1
+    assert payload["creators"]["top_writers"] == [{"name": "visible writer", "comics_read": 1}]
+    assert payload["creators"]["top_artists"] == [{"name": "visible artist", "comics_read": 1}]
+    assert payload["publishers"]["top_publishers"] == [{"name": "visible publisher", "comics_read": 1}]
+    assert payload["characters"]["top_characters"] == [{"name": "visible character", "appearances": 1}]
+    assert payload["genres"]["genres_explored"] == 1
+    assert payload["genres"]["top_genres"] == [{"name": "visible genre", "count": 1, "percentage": 100.0}]
+    assert payload["reading_behavior"]["last_30_days"] == {"comics_read": 1, "pages_read": 20}
+    assert payload["collection"] == {"total_available": 1, "read_percentage": 100.0}
+    assert payload["heatmap"] == {visible_day.isoformat(): 20}
+
+
+def test_year_wrapped_leaves_out_inaccessible_libraries(db, normal_user):
+    year = 2025
+    _seed_tagged_read(db, normal_user, "visible", issues=1, read_at=_midday(datetime(year, 2, 1)), library_user=normal_user)
+    _seed_tagged_read(db, normal_user, "hidden", issues=3, read_at=_midday(datetime(year, 2, 2)))
+
+    payload = StatisticsService(db, normal_user).get_year_wrapped(year)
+
+    assert "hidden" not in json.dumps(payload)
+    assert payload["stats"]["comics_completed"] == 1
+    assert payload["stats"]["total_pages"] == 20
+    assert payload["stats"]["series_explored"] == 1
+    assert payload["stats"]["volumes_completed"] == 1
+    assert payload["favorites"]["top_writer"] == {"name": "visible writer", "comics_read": 1}
+    assert payload["favorites"]["top_artist"] == {"name": "visible artist", "comics_read": 1}
+    assert payload["favorites"]["top_series"] == {"name": "visible-series", "issues_read": 1}
+    assert payload["favorites"]["top_genre"] == {"name": "visible genre", "count": 1}
+    assert payload["favorites"]["top_character"] == {"name": "visible character", "appearances": 1}
+    assert payload["highlights"]["busiest_month"] == {"name": "February", "comics_read": 1}
+    assert payload["highlights"]["longest_streak"] == 1
+    assert payload["highlights"]["longest_series_completed"] == {"name": "visible-series", "issues_completed": 1}
+    assert payload["velocity"] == {
+        "active_days": 1,
+        "total_pages_year": 20,
+        "pages_per_active_day": 20.0,
+        "avg_burst": 20.0,
+    }
+
+
+def test_active_streak_counts_only_visible_comics(db, normal_user):
+    normal_user.max_age_rating = "Teen"
+    _, visible_volume = _create_series_volume(db, "visible", user=normal_user)
+    _, mature_volume = _create_series_volume(db, "mature", user=normal_user)
+    _, hidden_volume = _create_series_volume(db, "hidden")
+    visible = _create_comic(db, visible_volume, "visible-1", "1", 20)
+    mature = _create_comic(db, mature_volume, "mature-1", "1", 20, age_rating="Mature 17+")
+    hidden = _create_comic(db, hidden_volume, "hidden-1", "1", 20)
+
+    today = datetime.now(timezone.utc).date()
+    _add_activity(db, normal_user.id, visible.id, 5, at=_midday(today))
+    _add_activity(db, normal_user.id, hidden.id, 5, at=_midday(today - timedelta(days=1)))
+    _add_activity(db, normal_user.id, mature.id, 5, at=_midday(today - timedelta(days=1)))
+    db.commit()
+
+    assert StatisticsService(db, normal_user).get_active_streak() == 1
+
+
+def test_admin_stats_include_every_library(db, admin_user):
+    now = datetime.now(timezone.utc)
+    read_at = _midday(now.date())
+    _seed_tagged_read(db, admin_user, "first", issues=1, read_at=read_at)
+    _seed_tagged_read(db, admin_user, "second", issues=2, read_at=read_at)
+    service = StatisticsService(db, admin_user)
+
+    dashboard = service.get_dashboard_payload()
+    wrapped = service.get_year_wrapped(read_at.year)
+
+    assert dashboard["stats"]["issues_read"] == 3
+    assert dashboard["collection"]["total_available"] == 3
+    assert dashboard["active_streak"] == 1
+    assert wrapped["stats"]["comics_completed"] == 3
+    assert wrapped["velocity"]["total_pages_year"] == 60

@@ -398,6 +398,27 @@ class SettingsService:
             "description": "Lets readers pick their own site theme and accent color in Account Settings. Turning this off hides those choices and shows everyone the default theme under Appearance; readers' picks are kept for when it's turned back on.",
         },
         {
+            "key": setting_keys.SECURITY_LOGIN_LOCKOUT_ATTEMPTS,
+            "value": "5",
+            "category": "security",
+            "data_type": "int",
+            "label": "Failed Sign-ins Before Lockout",
+            "description": "Locks an account after this many wrong passwords in a row, from the sign-in page or an OPDS reader. Admins can unlock accounts early in Users. Set to 0 to turn lockout off.",
+            "min_value": 0,
+            "validation_label": "Failed sign-ins before lockout",
+        },
+        {
+            "key": setting_keys.SECURITY_LOGIN_LOCKOUT_MINUTES,
+            "value": "15",
+            "category": "security",
+            "data_type": "int",
+            "label": "Lockout Length (Minutes)",
+            "description": "How long a locked account stays locked. Sessions that are already signed in keep working.",
+            "min_value": 1,
+            "validation_label": "Lockout length",
+            "unit_label": "minutes",
+        },
+        {
             # Internal: the last version whose What's New entries were announced.
             "key": setting_keys.NOTIFICATIONS_WHATS_NEW_LAST_VERSION,
             "value": "",
