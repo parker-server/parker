@@ -403,7 +403,7 @@ def test_reader_sends_one_progress_save_at_a_time(page, browser_server, monkeypa
     finally:
         session.close()
 
-    reader_state = "document.querySelector('.reader-container')._x_dataStack[0]"
+    reader_state = "document.querySelector('.reader-container')?._x_dataStack?.[0]"
     page.goto(f"{browser_server['base_url']}/reader/{comic_id}", wait_until="networkidle")
     page.wait_for_function(f"{reader_state}.meta.page_count === 3")
     page.keyboard.press("ArrowRight")

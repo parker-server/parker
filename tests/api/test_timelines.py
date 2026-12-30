@@ -222,6 +222,50 @@ def test_timeline_respects_library_access_and_age_restrictions(auth_client, db, 
     assert restricted_issue.id not in ids
 
 
+def test_timeline_does_not_name_lists_blocked_by_age_rating(auth_client, db, normal_user):
+    data = _seed_timeline_fixture(db, normal_user)
+    issue = data["issue_one"]
+
+    restricted_series = Series(name="Restricted List Timeline", library=data["library"])
+    restricted_volume = Volume(series=restricted_series, volume_number=1)
+    restricted_issue = _comic(
+        restricted_volume, number="1", title="Timeline List Restricted", year=2000, age_rating="Mature 17+",
+    )
+    blocked_list = ReadingList(name="Blocked Timeline List", description="")
+    blocked_collection = Collection(name="Blocked Timeline Collection", description="")
+    db.add_all([restricted_series, restricted_volume, restricted_issue, blocked_list, blocked_collection])
+    db.flush()
+    for position, comic in enumerate((issue, restricted_issue)):
+        db.add_all([
+            ReadingListItem(reading_list_id=blocked_list.id, comic_id=comic.id, position=position),
+            CollectionItem(collection_id=blocked_collection.id, comic_id=comic.id),
+        ])
+    db.commit()
+
+    url = "/api/timelines?type=character&name=Timeline%20Hero"
+
+    def names(payload, key):
+        return {item["name"] for group in payload["years"] for entry in group["entries"] for item in entry[key]}
+
+    unrestricted = auth_client.get(url).json()
+    assert names(unrestricted, "reading_lists") == {"Timeline Event", "Blocked Timeline List"}
+    assert names(unrestricted, "collections") == {"Timeline Collection", "Blocked Timeline Collection"}
+
+    normal_user.max_age_rating = "Teen"
+    normal_user.allow_unknown_age_ratings = False
+    db.commit()
+
+    response = auth_client.get(url)
+    assert response.status_code == 200
+    payload = response.json()
+    assert issue.id in {entry["id"] for group in payload["years"] for entry in group["entries"]}
+    assert names(payload, "reading_lists") == {"Timeline Event"}
+    assert names(payload, "collections") == {"Timeline Collection"}
+    assert payload["summary"]["reading_list_count"] == 1
+    assert payload["summary"]["collection_count"] == 1
+    assert "Blocked Timeline" not in response.text
+
+
 def test_timeline_rejects_non_mvp_subject_types(auth_client, db, normal_user):
     _seed_timeline_fixture(db, normal_user)
 

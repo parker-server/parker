@@ -6,8 +6,11 @@ from app.models.series import Series
 from tests.factories import create_comic, create_library_with_root
 
 
-def _seed_progress_data(db, *, lib_name: str, series_name: str):
+def _seed_progress_data(db, *, lib_name: str, series_name: str, user=None):
+    """Seed two comics in a library that `user` can access. Without a user, nobody but admins can."""
     library = create_library_with_root(db, lib_name, f"/tmp/{lib_name}")
+    if user is not None:
+        user.accessible_libraries.append(library)
     root = library.active_root
     series = Series(name=series_name, library=library)
     volume = Volume(series=series, volume_number=1)
@@ -40,6 +43,7 @@ def _seed_progress_data(db, *, lib_name: str, series_name: str):
 
 def _seed_age_filtered_progress_data(db, normal_user):
     library = create_library_with_root(db, "progress-age-lib", "/tmp/progress-age-lib")
+    normal_user.accessible_libraries.append(library)
     root = library.active_root
 
     safe_series = Series(name="Safe Progress Series", library=library)
@@ -100,8 +104,8 @@ def _seed_age_filtered_progress_data(db, normal_user):
     }
 
 
-def test_get_comic_progress_returns_empty_when_missing(auth_client, db):
-    data = _seed_progress_data(db, lib_name="progress-empty", series_name="Empty Progress")
+def test_get_comic_progress_returns_empty_when_missing(auth_client, db, normal_user):
+    data = _seed_progress_data(db, lib_name="progress-empty", series_name="Empty Progress", user=normal_user)
 
     response = auth_client.get(f"/api/progress/{data['first'].id}")
 
@@ -109,8 +113,8 @@ def test_get_comic_progress_returns_empty_when_missing(auth_client, db):
     assert response.json() == {"comic_id": data["first"].id, "has_progress": False}
 
 
-def test_update_comic_progress_success(auth_client, db):
-    data = _seed_progress_data(db, lib_name="progress-update", series_name="Update Progress")
+def test_update_comic_progress_success(auth_client, db, normal_user):
+    data = _seed_progress_data(db, lib_name="progress-update", series_name="Update Progress", user=normal_user)
 
     response = auth_client.post(
         f"/api/progress/{data['first'].id}",
@@ -131,7 +135,7 @@ def test_update_comic_progress_missing_comic_returns_404(auth_client):
     assert "not found" in response.json()["detail"].lower()
 
 def test_update_comic_progress_restricted_comic_returns_403(auth_client, db, normal_user):
-    data = _seed_progress_data(db, lib_name="progress-update-restricted", series_name="Update Restricted")
+    data = _seed_progress_data(db, lib_name="progress-update-restricted", series_name="Update Restricted", user=normal_user)
 
     data["first"].age_rating = "Mature 17+"
     normal_user.max_age_rating = "Teen"
@@ -146,8 +150,8 @@ def test_update_comic_progress_restricted_comic_returns_403(auth_client, db, nor
     assert response.status_code == 403
     assert "restricted" in response.json()["detail"].lower()
 
-def test_update_comic_progress_service_value_error_returns_404(auth_client, db, monkeypatch):
-    data = _seed_progress_data(db, lib_name="progress-update-value-error", series_name="Update Value Error")
+def test_update_comic_progress_service_value_error_returns_404(auth_client, db, normal_user, monkeypatch):
+    data = _seed_progress_data(db, lib_name="progress-update-value-error", series_name="Update Value Error", user=normal_user)
 
     def _raise_value_error(*_args, **_kwargs):
         raise ValueError("service validation failed")
@@ -163,8 +167,8 @@ def test_update_comic_progress_service_value_error_returns_404(auth_client, db, 
     assert response.json()["detail"] == "service validation failed"
 
 
-def test_update_comic_progress_unexpected_error_returns_500(auth_client, db, monkeypatch):
-    data = _seed_progress_data(db, lib_name="progress-update-error", series_name="Update Error")
+def test_update_comic_progress_unexpected_error_returns_500(auth_client, db, normal_user, monkeypatch):
+    data = _seed_progress_data(db, lib_name="progress-update-error", series_name="Update Error", user=normal_user)
 
     def _raise_runtime_error(*_args, **_kwargs):
         raise RuntimeError("unexpected failure")
@@ -180,8 +184,8 @@ def test_update_comic_progress_unexpected_error_returns_500(auth_client, db, mon
     assert response.json()["detail"] == "unexpected failure"
 
 
-def test_mark_read_then_unread_flow(auth_client, db):
-    data = _seed_progress_data(db, lib_name="progress-read", series_name="Read Flow")
+def test_mark_read_then_unread_flow(auth_client, db, normal_user):
+    data = _seed_progress_data(db, lib_name="progress-read", series_name="Read Flow", user=normal_user)
 
     mark_read = auth_client.post(f"/api/progress/{data['second'].id}/mark-read")
     assert mark_read.status_code == 200
@@ -208,7 +212,7 @@ def test_mark_comic_as_read_missing_comic_returns_404(auth_client):
     assert "not found" in response.json()["detail"].lower()
 
 def test_mark_comic_as_read_restricted_comic_returns_403(auth_client, db, normal_user):
-    data = _seed_progress_data(db, lib_name="progress-read-restricted", series_name="Read Restricted")
+    data = _seed_progress_data(db, lib_name="progress-read-restricted", series_name="Read Restricted", user=normal_user)
 
     data["second"].age_rating = "Mature 17+"
     normal_user.max_age_rating = "Teen"
@@ -220,8 +224,8 @@ def test_mark_comic_as_read_restricted_comic_returns_403(auth_client, db, normal
     assert response.status_code == 403
     assert "restricted" in response.json()["detail"].lower()
 
-def test_mark_comic_as_read_service_value_error_returns_404(auth_client, db, monkeypatch):
-    data = _seed_progress_data(db, lib_name="progress-read-value-error", series_name="Read Value Error")
+def test_mark_comic_as_read_service_value_error_returns_404(auth_client, db, normal_user, monkeypatch):
+    data = _seed_progress_data(db, lib_name="progress-read-value-error", series_name="Read Value Error", user=normal_user)
 
     def _raise_value_error(*_args, **_kwargs):
         raise ValueError("service mark-read failed")
@@ -234,8 +238,8 @@ def test_mark_comic_as_read_service_value_error_returns_404(auth_client, db, mon
     assert response.json()["detail"] == "service mark-read failed"
 
 
-def test_mark_comic_as_unread_unexpected_error_returns_500(auth_client, db, monkeypatch):
-    data = _seed_progress_data(db, lib_name="progress-unread-error", series_name="Unread Error")
+def test_mark_comic_as_unread_unexpected_error_returns_500(auth_client, db, normal_user, monkeypatch):
+    data = _seed_progress_data(db, lib_name="progress-unread-error", series_name="Unread Error", user=normal_user)
 
     def _raise_runtime_error(*_args, **_kwargs):
         raise RuntimeError("failed to mark unread")
@@ -249,7 +253,7 @@ def test_mark_comic_as_unread_unexpected_error_returns_500(auth_client, db, monk
 
 
 def test_recent_progress_filters_completed_and_in_progress(auth_client, db, normal_user):
-    data = _seed_progress_data(db, lib_name="progress-filter", series_name="Filter Progress")
+    data = _seed_progress_data(db, lib_name="progress-filter", series_name="Filter Progress", user=normal_user)
 
     db.add_all([
         ReadingProgress(
@@ -285,7 +289,7 @@ def test_recent_progress_filters_completed_and_in_progress(auth_client, db, norm
 
 
 def test_recent_progress_paginates_results(auth_client, db, normal_user):
-    data = _seed_progress_data(db, lib_name="progress-pagination", series_name="Pagination Progress")
+    data = _seed_progress_data(db, lib_name="progress-pagination", series_name="Pagination Progress", user=normal_user)
 
     third = create_comic(
         db, data["volume"], data["library"].active_root, "Pagination-3.cbz",
@@ -336,7 +340,7 @@ def test_recent_progress_paginates_results(auth_client, db, normal_user):
 
 
 def test_on_deck_only_returns_started_unfinished_items(auth_client, db, normal_user):
-    data = _seed_progress_data(db, lib_name="progress-deck", series_name="Deck Progress")
+    data = _seed_progress_data(db, lib_name="progress-deck", series_name="Deck Progress", user=normal_user)
 
     db.add_all([
         ReadingProgress(
@@ -365,7 +369,7 @@ def test_on_deck_only_returns_started_unfinished_items(auth_client, db, normal_u
 
 
 def test_on_deck_applies_age_filter_for_safe_items(auth_client, db, normal_user):
-    data = _seed_progress_data(db, lib_name="progress-age-deck", series_name="Age Deck")
+    data = _seed_progress_data(db, lib_name="progress-age-deck", series_name="Age Deck", user=normal_user)
 
     data["first"].age_rating = "Teen"
     data["second"].age_rating = "Teen"
@@ -392,6 +396,17 @@ def test_on_deck_applies_age_filter_for_safe_items(auth_client, db, normal_user)
     assert len(payload) == 1
     assert payload[0]["comic_id"] == data["first"].id
 
+
+def test_on_deck_hides_only_the_age_restricted_series(auth_client, db, normal_user):
+    """A restricted comic elsewhere on the server must not empty the whole list."""
+    data = _seed_age_filtered_progress_data(db, normal_user)
+
+    response = auth_client.get("/api/progress/on-deck")
+
+    assert response.status_code == 200
+    assert [item["comic_id"] for item in response.json()] == [data["safe_comic"].id]
+
+
 def test_recent_progress_excludes_age_restricted_series(auth_client, db, normal_user):
     data = _seed_age_filtered_progress_data(db, normal_user)
 
@@ -404,3 +419,40 @@ def test_recent_progress_excludes_age_restricted_series(auth_client, db, normal_
     assert payload["results"][0]["comic_id"] == data["safe_comic"].id
 
 
+def test_progress_writes_reject_comics_in_inaccessible_libraries(auth_client, db):
+    data = _seed_progress_data(db, lib_name="progress-hidden-write", series_name="Hidden Write")
+    comic_id = data["first"].id
+
+    update = auth_client.post(f"/api/progress/{comic_id}", json={"current_page": 2, "total_pages": 10})
+    mark_read = auth_client.post(f"/api/progress/{comic_id}/mark-read")
+
+    assert update.status_code == 404
+    assert mark_read.status_code == 404
+    assert db.query(ReadingProgress).count() == 0
+
+
+def test_progress_lists_hide_comics_in_inaccessible_libraries(auth_client, db, normal_user):
+    """Progress saved before access was taken away stays hidden."""
+    hidden = _seed_progress_data(db, lib_name="progress-hidden-list", series_name="Hidden List")
+    visible = _seed_progress_data(db, lib_name="progress-visible-list", series_name="Visible List", user=normal_user)
+    db.add_all([
+        ReadingProgress(user_id=normal_user.id, comic_id=comic.id, current_page=3, total_pages=10, completed=False)
+        for comic in (hidden["first"], visible["first"])
+    ])
+    db.commit()
+
+    history = auth_client.get("/api/progress/").json()
+    on_deck = auth_client.get("/api/progress/on-deck").json()
+
+    assert history["total"] == 1
+    assert [item["comic_id"] for item in history["items"]] == [visible["first"].id]
+    assert [item["comic_id"] for item in on_deck] == [visible["first"].id]
+
+
+def test_progress_admin_can_update_any_library(admin_client, db):
+    data = _seed_progress_data(db, lib_name="progress-admin", series_name="Admin Progress")
+
+    response = admin_client.post(f"/api/progress/{data['first'].id}", json={"current_page": 2, "total_pages": 10})
+
+    assert response.status_code == 200
+    assert admin_client.get("/api/progress/").json()["total"] == 1

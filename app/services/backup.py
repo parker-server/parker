@@ -7,6 +7,7 @@ import os
 import time
 from datetime import datetime
 from pathlib import Path
+from uuid import uuid4
 
 from app.config import settings
 from app.core import setting_keys
@@ -52,8 +53,11 @@ class BackupService:
         timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
         filename_base = f"comics_backup_{timestamp}"
 
-        temp_db_path = backup_dir / f"{filename_base}.db{PARTIAL_SUFFIX}"
-        partial_archive_path = backup_dir / f"{filename_base}.tar.gz{PARTIAL_SUFFIX}"
+        # The random part keeps two backups started in the same second from writing
+        # to each other's files
+        partial_base = f"{filename_base}.{uuid4().hex[:8]}"
+        temp_db_path = backup_dir / f"{partial_base}.db{PARTIAL_SUFFIX}"
+        partial_archive_path = backup_dir / f"{partial_base}.tar.gz{PARTIAL_SUFFIX}"
         archive_path = backup_dir / f"{filename_base}.tar.gz"
 
         try:

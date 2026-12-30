@@ -5,19 +5,32 @@ from app.services.settings_service import SettingsService
 
 
 @pytest.mark.browser
-def test_mobile_menu_exposes_navigation_and_quick_search(mobile_page, browser_server):
-    seed = browser_server["seed"]
+def test_mobile_menu_exposes_navigation(mobile_page, browser_server):
     mobile_page.goto(f"{browser_server['base_url']}/", wait_until="networkidle")
 
     mobile_page.locator("nav button.lg\\:hidden").click()
-    mobile_page.get_by_role("link", name="Reading Lists").wait_for()
+    mobile_page.get_by_role("link", name="Reading Lists").click()
 
-    search_input = mobile_page.locator("nav input[type='search']").nth(1)
-    search_input.fill("Crossover")
+    mobile_page.wait_for_url("**/reading-lists")
 
-    result_link = mobile_page.get_by_role("link", name=seed["reading_list_name"]).first
-    result_link.wait_for()
-    result_link.click()
+
+@pytest.mark.browser
+def test_mobile_omnibox_fills_the_screen_and_opens_a_result(mobile_page, browser_server):
+    seed = browser_server["seed"]
+    mobile_page.goto(f"{browser_server['base_url']}/", wait_until="networkidle")
+
+    mobile_page.locator("[data-omnibox-open='mobile']").tap()
+    omnibox = mobile_page.locator("[data-omnibox]")
+    omnibox.wait_for(state="visible")
+    assert omnibox.bounding_box() == {"x": 0, "y": 0, "width": 390, "height": 844}
+    assert omnibox.locator("input").evaluate("input => document.activeElement === input")
+
+    omnibox.get_by_role("button", name="Cancel").tap()
+    omnibox.wait_for(state="hidden")
+
+    mobile_page.locator("[data-omnibox-open='mobile']").tap()
+    omnibox.locator("input").fill("Crossover")
+    mobile_page.get_by_role("option", name=seed["reading_list_name"]).tap()
 
     mobile_page.wait_for_url(f"**/reading-lists/{seed['reading_list_id']}")
     mobile_page.get_by_role("heading", name=seed["reading_list_name"]).wait_for()
@@ -52,7 +65,7 @@ def test_mobile_reader_tap_navigation_advances_page(mobile_page, browser_server)
     mobile_page.locator(".nav-zone.right").click(position={"x": 10, "y": 200})
 
     mobile_page.wait_for_function(
-        "document.querySelector('.reader-container')._x_dataStack[0].currentPage === 1"
+        "document.querySelector('.reader-container')?._x_dataStack?.[0].currentPage === 1"
     )
     mobile_page.locator(".nav-zone.center").click()
     mobile_page.get_by_role("button", name="Close").wait_for()
@@ -77,7 +90,7 @@ def test_mobile_reader_tap_navigation_advances_page(mobile_page, browser_server)
 
     mobile_page.locator("[data-reader-toolbar-lock]").click()
     mobile_page.wait_for_function(
-        "document.querySelector('.reader-container')._x_dataStack[0].uiLocked === true"
+        "document.querySelector('.reader-container')?._x_dataStack?.[0].uiLocked === true"
     )
     mobile_page.locator("[data-reader-toolbar-menu]").wait_for(state="hidden")
 

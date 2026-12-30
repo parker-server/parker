@@ -92,6 +92,23 @@ def test_login_page_focuses_username_field_on_load(page, browser_server):
 
 
 @pytest.mark.browser
+def test_login_page_failed_sign_in_mentions_the_lockout(page, browser_server):
+    session = browser_server["db_factory"]()
+    try:
+        SettingsService(session).initialize_defaults()
+    finally:
+        session.close()
+
+    page.goto(f"{browser_server['base_url']}/login", wait_until="networkidle")
+    page.fill("#username", "nobody-here")
+    page.fill("#password", "wrong-password")
+    page.locator("button[type=submit]").click()
+
+    message = page.get_by_text("Incorrect username or password. Too many failed attempts pause sign-in for 15 minutes.")
+    message.wait_for()
+
+
+@pytest.mark.browser
 def test_storage_helper_namespaces_and_migrates_legacy_keys_on_login_page(page, browser_server):
     page.goto(f"{browser_server['base_url']}/login", wait_until="networkidle")
 

@@ -259,3 +259,15 @@ def test_db_dependencies_are_sync_so_they_run_in_the_threadpool(dependency):
     # An async dependency would run its blocking query on the event loop and
     # freeze the whole worker while it waits for a pool connection.
     assert not inspect.iscoroutinefunction(dependency)
+
+
+def test_get_current_user_rejects_inactive_user(db):
+    user = _create_user(db, username="deps-inactive", email="deps-inactive@example.com")
+    user.is_active = False
+    db.commit()
+    token = _make_token(user.username)
+
+    with pytest.raises(HTTPException) as exc:
+        deps.get_current_user(request=_make_request(), db=db, token=token)
+    assert exc.value.status_code == 401
+    assert deps.get_current_user_optional(db=db, token=token) is None

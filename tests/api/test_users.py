@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -18,6 +18,7 @@ from tests.factories import create_library_with_root
 
 def _seed_user_activity(db, user):
     library = create_library_with_root(db, "Dash Library", "/tmp/dash-lib")
+    user.accessible_libraries.append(library)
     root = library.active_root
     series = Series(name="Dashboard Series", library=library)
     volume = Volume(series=series, volume_number=1)
@@ -62,7 +63,21 @@ def test_user_dashboard_returns_expected_sections(auth_client, db, normal_user):
     assert payload["user"]["social_insights_enabled"] is True
     assert len(payload["pull_lists"]) == 1
     assert payload["pull_lists"][0]["name"] == "Weekly Pulls"
+    assert payload["pull_lists"][0]["count"] == 1
     assert len(payload["continue_reading"]) == 1
+
+
+def test_user_dashboard_hides_comics_in_inaccessible_libraries(auth_client, db, normal_user):
+    _seed_user_activity(db, normal_user)
+    normal_user.accessible_libraries.clear()
+    db.commit()
+
+    response = auth_client.get("/api/users/me/dashboard")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert [(item["name"], item["count"]) for item in payload["pull_lists"]] == [("Weekly Pulls", 0)]
+    assert payload["continue_reading"] == []
 
 
 def test_user_dashboard_page_shows_base_aware_opds_url(auth_client):
@@ -525,3 +540,88 @@ def test_user_routes_are_sync_so_they_run_in_the_threadpool():
 
     async_routes = [route.name for route in router.routes if inspect.iscoroutinefunction(route.endpoint)]
     assert async_routes == ["upload_avatar"]
+
+
+def test_admin_list_users_shows_active_lockouts(admin_client, db):
+    locked = User(
+        username="locked-user",
+        email="locked@example.com",
+        hashed_password=get_password_hash("password123"),
+        locked_until=datetime.now(timezone.utc) + timedelta(minutes=10),
+    )
+    expired = User(
+        username="expired-lock-user",
+        email="expired-lock@example.com",
+        hashed_password=get_password_hash("password123"),
+        locked_until=datetime.now(timezone.utc) - timedelta(minutes=10),
+    )
+    db.add_all([locked, expired])
+    db.commit()
+
+    items = {item["username"]: item for item in admin_client.get("/api/users/").json()["items"]}
+
+    assert items["locked-user"]["locked_until"] is not None
+    assert items["expired-lock-user"]["locked_until"] is None
+
+
+def test_admin_unlock_user_clears_lockout(admin_client, db):
+    user = User(
+        username="unlock-me",
+        email="unlock-me@example.com",
+        hashed_password=get_password_hash("password123"),
+        failed_login_count=2,
+        locked_until=datetime.now(timezone.utc) + timedelta(minutes=10),
+    )
+    db.add(user)
+    db.commit()
+
+    response = admin_client.post(f"/api/users/{user.id}/unlock")
+
+    assert response.status_code == 200
+    db.refresh(user)
+    assert user.locked_until is None
+    assert user.failed_login_count == 0
+    assert admin_client.post("/api/users/999999/unlock").status_code == 404
+
+
+def test_unlock_user_requires_admin(auth_client, normal_user):
+    response = auth_client.post(f"/api/users/{normal_user.id}/unlock")
+
+    assert response.status_code == 400
+
+
+def test_admin_cannot_deactivate_themselves(admin_client, db, admin_user):
+    response = admin_client.patch(
+        f"/api/users/{admin_user.id}",
+        json={"email": admin_user.email, "is_active": False},
+    )
+
+    assert response.status_code == 400
+    db.refresh(admin_user)
+    assert admin_user.is_active is True
+
+
+def test_admin_cannot_remove_their_own_admin_role(admin_client, db, admin_user):
+    response = admin_client.patch(
+        f"/api/users/{admin_user.id}",
+        json={"email": admin_user.email, "is_superuser": False},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Cannot remove your own admin role"
+    db.refresh(admin_user)
+    assert admin_user.is_superuser is True
+
+
+def test_admin_can_remove_another_admins_role(admin_client, db, normal_user):
+    normal_user.is_superuser = True
+    db.commit()
+
+    response = admin_client.patch(
+        f"/api/users/{normal_user.id}",
+        json={"email": normal_user.email, "is_superuser": False},
+    )
+
+    assert response.status_code == 200
+    db.refresh(normal_user)
+    assert normal_user.is_superuser is False

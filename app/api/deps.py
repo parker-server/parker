@@ -134,7 +134,8 @@ def get_current_user(
                 selectinload(User.accessible_libraries).selectinload(Library.roots)
             ).filter(User.username == username).first()
 
-    if user is None:
+    # A disabled account is signed out at once, even with a valid token.
+    if user is None or not user.is_active:
         raise credentials_exception
 
     # Templates read this to show the user's theme (app/core/templates.py).
@@ -161,6 +162,8 @@ def get_current_user_optional(
         return None
 
     user = db.query(User).filter(User.username == username).first()
+    if user is None or not user.is_active:
+        return None
     return user
 
 

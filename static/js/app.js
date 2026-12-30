@@ -282,6 +282,7 @@
             setAccessCookie,
             markActivity,
             isIdleExpired,
+            username: () => getJwtPayload(storage.getString('token'))?.sub || '',
             idleTimeoutSeconds: IDLE_TIMEOUT_SECONDS,
             refreshRequestTimeoutMs: REFRESH_REQUEST_TIMEOUT_MS,
             navigationRefreshTimeoutMs: NAVIGATION_REFRESH_TIMEOUT_MS
@@ -423,74 +424,272 @@ document.addEventListener('alpine:init', () => {
     }));
 
 
-    // Quick Search Component Logic
-    Alpine.data('quickSearch', () => ({
+    // Omnibox: the search panel opened from the navbar or with Ctrl+K
+    Alpine.data('omnibox', () => ({
+        filters: [
+            { key: 'all', label: 'All', groups: [] },
+            { key: 'series', label: 'Series', groups: ['series'] },
+            { key: 'issues', label: 'Issues', groups: ['issues'] },
+            { key: 'people', label: 'People', groups: ['people'] },
+            { key: 'characters', label: 'Characters', groups: ['characters'] },
+            { key: 'teams', label: 'Teams', groups: ['teams'] },
+            { key: 'locations', label: 'Locations', groups: ['locations'] },
+            { key: 'lists', label: 'Lists', groups: ['collections', 'reading_lists', 'pull_lists'] },
+        ],
+        // Result groups in the order they are listed. `kind` labels a single item under Recently opened.
+        groups: [
+            { key: 'series', label: 'Series', kind: 'Series' },
+            { key: 'issues', label: 'Issues', kind: 'Issue' },
+            { key: 'collections', label: 'Collections', kind: 'Collection' },
+            { key: 'reading_lists', label: 'Reading Lists', kind: 'Reading List' },
+            { key: 'pull_lists', label: 'Stacks', kind: 'Stack' },
+            { key: 'people', label: 'People', kind: 'Creator' },
+            { key: 'characters', label: 'Characters', kind: 'Character' },
+            { key: 'teams', label: 'Teams', kind: 'Team' },
+            { key: 'locations', label: 'Locations', kind: 'Location' },
+        ],
         query: '',
+        filter: 'all',
         results: {},
-        isOpen: false,
+        resultsFor: null, // The search the current results answer
+        requestId: 0,
         loading: false,
+        failed: false,
+        activeIndex: 0,
+        recent: { items: [], searches: [] },
 
-        get hasResults() {
-            return Object.values(this.results).some(arr => arr && arr.length > 0);
+        open() {
+            if (!this.$root.open) {
+                this.recent = window.parker.storage.get(this.recentKey, { items: [], searches: [] });
+                this.$root.showModal();
+            }
+            // Focused here rather than in $nextTick, which is too late for iOS to show its keyboard.
+            this.$refs.input.focus();
+            this.$refs.input.select();
         },
 
-        personSearchHref(item) {
-            const name = item?.name?.trim();
-            if (!name) {
-                return window.parker.route('pages.search');
-            }
+        close() {
+            this.$root.close();
+        },
 
-            return window.parker.route('pages.person_detail', { person_id: item.id });
+        get isSearching() {
+            return this.query.trim().length > 1;
+        },
+
+        get searchKey() {
+            return `${this.filter}|${this.query.trim()}`;
+        },
+
+        get hasRecent() {
+            return this.recent.items.length > 0 || this.recent.searches.length > 0;
+        },
+
+        get noResults() {
+            return this.isSearching && !this.loading && !this.failed
+                && this.resultsFor === this.searchKey && this.rows.length === 0;
+        },
+
+        // The listed groups, each with its rows. Rows are numbered across groups for the arrow keys.
+        get sections() {
+            const sections = this.isSearching ? this.resultSections() : this.recentSections();
+            let index = 0;
+            sections.forEach(section => section.rows.forEach(row => { row.index = index++; }));
+            return sections;
+        },
+
+        get rows() {
+            return this.sections.flatMap(section => section.rows);
+        },
+
+        resultSections() {
+            return this.groups
+                .filter(group => this.results[group.key]?.length > 0)
+                .map(group => {
+                    const rows = this.results[group.key].map(item => this.toRow(group.key, item));
+                    if (group.key === 'series') {
+                        rows.push({ group: 'all_series', id: 0, name: 'See all matching series' });
+                    }
+                    return { key: group.key, label: group.label, rows };
+                });
+        },
+
+        recentSections() {
+            const kinds = Object.fromEntries(this.groups.map(group => [group.key, group.kind]));
+            const items = this.recent.items.map(item => ({
+                ...item,
+                detail: [kinds[item.group], item.detail].filter(Boolean).join(' · '),
+            }));
+            const searches = this.recent.searches.map((name, id) => ({ group: 'recent_search', id, name }));
+            return [
+                { key: 'recent-items', label: 'Recently opened', rows: items },
+                { key: 'recent-searches', label: 'Recent searches', rows: searches },
+            ].filter(section => section.rows.length > 0);
+        },
+
+        toRow(group, item) {
+            const row = { group, id: item.id, name: item.name, detail: '', thumbnail_path: item.thumbnail_path || null };
+            if (group === 'series') {
+                const issues = item.issue_count === 1 ? '1 issue' : `${item.issue_count} issues`;
+                row.detail = [item.year, issues].filter(Boolean).join(' · ');
+            } else if (group === 'issues') {
+                row.name = item.number ? `${item.series_name} #${item.number}` : item.series_name;
+                row.detail = [item.name, item.year].filter(Boolean).join(' · ');
+            }
+            return row;
+        },
+
+        rowHref(row) {
+            const route = window.parker.route;
+            switch (row.group) {
+                case 'series': return route('pages.series_detail', { series_id: row.id });
+                case 'all_series': return this.allSeriesHref;
+                case 'issues': return route('pages.comic_detail', { comic_id: row.id });
+                case 'collections': return route('pages.collection_detail', { collection_id: row.id });
+                case 'reading_lists': return route('pages.reading_list_detail', { reading_list_id: row.id });
+                case 'pull_lists': return route('pages.stack_detail', { list_id: row.id });
+                case 'people': return route('pages.person_detail', { person_id: row.id });
+                case 'characters': return route('pages.timelines', { type: 'character', name: row.name });
+                case 'teams': return route('pages.timelines', { type: 'team', name: row.name });
+                case 'locations': return route('pages.search', { field: 'location', value: row.name, operator: 'contains' });
+                default: return '#';
+            }
+        },
+
+        rowIcon(row) {
+            return document.querySelector(`template[data-omnibox-icon="${row.group}"]`)?.innerHTML || '';
         },
 
         // One "series contains" rule per typed word, so Advanced Search matches
-        // words in any order and ignores punctuation, like quick search does.
+        // words in any order and ignores punctuation, like the Omnibox does.
         get seriesWordFilters() {
             const words = this.query.match(/[\p{L}\p{N}]+/gu) || [];
             return JSON.stringify(words.map(word => ({ field: 'series', operator: 'contains', value: [word] })));
         },
 
         get advancedSearchHref() {
-            const params = new URLSearchParams({ filters: this.seriesWordFilters });
-            return window.parker.route('pages.search', {}, params.toString());
+            return window.parker.route('pages.search', this.isSearching ? { filters: this.seriesWordFilters } : {});
         },
 
         get allSeriesHref() {
-            const params = new URLSearchParams({
+            return window.parker.route('pages.search', {
                 result_mode: 'series',
                 sort_by: 'series',
                 sort_order: 'asc',
                 filters: this.seriesWordFilters,
             });
-            return window.parker.route('pages.search', {}, params.toString());
+        },
+
+        setFilter(key) {
+            this.filter = key;
+            this.$refs.input.focus();
+            this.fetchResults();
+        },
+
+        setQuery(query) {
+            this.query = query;
+            this.$refs.input.focus();
+            this.fetchResults();
         },
 
         async fetchResults() {
-            if (this.query.length < 2) {
-                this.isOpen = false;
+            const requestId = ++this.requestId;
+            const searchKey = this.searchKey;
+            this.failed = false;
+
+            if (!this.isSearching) {
+                this.results = {};
+                this.resultsFor = null;
+                this.loading = false;
+                this.activeIndex = 0;
                 return;
             }
+
             this.loading = true;
             try {
-                const res = await fetch(`/api/search/quick?q=${encodeURIComponent(this.query)}`);
-                if (res.ok) {
-                    this.results = await res.json();
-                    this.isOpen = true;
-                }
+                const params = new URLSearchParams({ q: this.query.trim(), limit: this.filter === 'all' ? 5 : 25 });
+                this.filters.find(filter => filter.key === this.filter).groups
+                    .forEach(group => params.append('group', group));
+
+                const res = await fetch(window.parker.route('search.quick_search', {}, params.toString()));
+                if (!res.ok) throw new Error(`Search failed (${res.status})`);
+                const results = await res.json();
+
+                // A newer search has started since, so these results are out of date
+                if (requestId !== this.requestId) return;
+                this.results = results;
+                this.resultsFor = searchKey;
+                this.activeIndex = 0;
+                this.$refs.list.scrollTop = 0;
             } catch (e) {
+                if (requestId !== this.requestId) return;
                 console.error(e);
+                this.results = {};
+                this.failed = true;
             } finally {
-                this.loading = false;
+                if (requestId === this.requestId) this.loading = false;
             }
         },
 
-        close(immediate = false) {
-            if (immediate) {
-                this.isOpen = false;
+        move(step) {
+            const count = this.rows.length;
+            if (count === 0) return;
+            this.activeIndex = (this.activeIndex + step + count) % count;
+            this.$nextTick(() => this.activeRow()?.scrollIntoView({ block: 'nearest' }));
+        },
+
+        activeRow() {
+            return document.getElementById(`omnibox-row-${this.activeIndex}`);
+        },
+
+        openActive() {
+            // Don't open a result for what was typed a moment ago
+            if (this.isSearching && this.resultsFor !== this.searchKey) {
+                this.fetchResults();
                 return;
             }
+            this.activeRow()?.click();
+        },
 
-            setTimeout(() => { this.isOpen = false; }, 200);
+        choose(row, event) {
+            if (row.group === 'recent_search') {
+                event.preventDefault();
+                this.setQuery(row.name);
+                return;
+            }
+            this.remember(row);
+        },
+
+        // Recents stay in this browser, under the username so people sharing it don't see each other's.
+        get recentKey() {
+            return `omnibox.recent.${window.parker.auth.username()}`;
+        },
+
+        remember(row = null) {
+            if (!this.isSearching) return;
+
+            const query = this.query.trim();
+            const searches = [
+                query,
+                ...this.recent.searches.filter(item => item.toLowerCase() !== query.toLowerCase()),
+            ].slice(0, 5);
+
+            let items = this.recent.items;
+            if (row && row.group !== 'all_series') {
+                const { group, id, name, detail, thumbnail_path } = row;
+                items = [
+                    { group, id, name, detail, thumbnail_path },
+                    ...items.filter(item => item.group !== group || item.id !== id),
+                ].slice(0, 6);
+            }
+
+            this.recent = { items, searches };
+            window.parker.storage.set(this.recentKey, this.recent);
+        },
+
+        clearRecent() {
+            this.recent = { items: [], searches: [] };
+            window.parker.storage.remove(this.recentKey);
+            this.$refs.input.focus();
         }
     }));
 
@@ -630,7 +829,7 @@ document.addEventListener('keydown', function(e) {
         switch(e.key) {
             case 'k':
                 e.preventDefault();
-                document.querySelector('input[type="search"]')?.focus();
+                window.dispatchEvent(new CustomEvent('open-omnibox'));
                 break;
             case '/':
                 e.preventDefault();

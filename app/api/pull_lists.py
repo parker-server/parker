@@ -2,8 +2,9 @@ from fastapi import APIRouter, HTTPException
 from sqlalchemy.orm import joinedload, aliased
 from sqlalchemy import func, select
 
-from app.core.comic_helpers import (get_aggregated_metadata, get_series_age_restriction,
-                                    get_thumbnail_url, get_container_resume_target)
+from app.core.comic_helpers import (assert_user_can_view_comic, filter_series_query_to_user,
+                                    get_aggregated_metadata, get_thumbnail_url,
+                                    get_container_resume_target)
 from app.api.deps import SessionDep, CurrentUser
 from app.models.pull_list import PullList, PullListItem
 from app.models.comic import Comic
@@ -43,12 +44,8 @@ def _serialize_pull_list(plist: PullList) -> PullListResponse:
     )
 
 
-@router.get("/", response_model=list[PullListListItem], name="list")
-def get_my_lists(db: SessionDep, current_user: CurrentUser):
-    """List all pull lists for the current user."""
-
-    # Don't hide the list just because of one bad apple.
-    # We return all lists, and filter the items inside the detail view.
+def get_visible_item_count(user):
+    """Subquery counting the items of each PullList row that the user can see."""
     item_alias = aliased(PullListItem)
     count_stmt = (
         select(func.count(item_alias.id))
@@ -58,14 +55,23 @@ def get_my_lists(db: SessionDep, current_user: CurrentUser):
         .where(item_alias.pull_list_id == PullList.id)
     )
 
-    series_filter = get_series_age_restriction(current_user)
-    if series_filter is not None:
-        count_stmt = count_stmt.where(series_filter)
+    return filter_series_query_to_user(count_stmt, user).scalar_subquery()
 
-    visible_count_col = count_stmt.scalar_subquery()
 
+def _get_visible_comic_ids(db: SessionDep, user: CurrentUser, comic_ids: list[int]) -> set[int]:
+    """Return which of these comics would show up in the user's own lists."""
+    query = db.query(Comic.id).join(Volume).join(Series).filter(Comic.id.in_(comic_ids))
+    return {row[0] for row in filter_series_query_to_user(query, user).all()}
+
+
+@router.get("/", response_model=list[PullListListItem], name="list")
+def get_my_lists(db: SessionDep, current_user: CurrentUser):
+    """List all pull lists for the current user."""
+
+    # Don't hide the list just because of one bad apple.
+    # We return all lists, and filter the items inside the detail view.
     results = (
-        db.query(PullList, visible_count_col.label("comic_count"))
+        db.query(PullList, get_visible_item_count(current_user).label("comic_count"))
         .filter(PullList.user_id == current_user.id)
         .order_by(PullList.name)
         .all()
@@ -117,20 +123,18 @@ def get_list_details(list_id: int, db: SessionDep, current_user: CurrentUser):
 
     # 2. Fetch Items (Secure Item Filter)
     # We query PullListItem directly. This allows us to:
-    # A. Join Comic/Series to check Age Ratings
+    # A. Join Comic/Series to check Library access and Age Ratings
     # B. Filter OUT the banned items via SQL
     # C. Sort via SQL (Efficient)
     query = db.query(PullListItem).join(Comic).join(Volume).join(Series) \
         .options(joinedload(PullListItem.comic).joinedload(Comic.volume).joinedload(Volume.series)) \
         .filter(PullListItem.pull_list_id == list_id)
 
-    # Apply Series Poison Pill
     # This hides:
-    # 1. Explicit Comics
-    # 2. "Safe" Comics that belong to an Explicit Series
-    series_filter = get_series_age_restriction(current_user)
-    if series_filter is not None:
-        query = query.filter(series_filter)
+    # 1. Comics in libraries the user can't access
+    # 2. Explicit Comics
+    # 3. "Safe" Comics that belong to an Explicit Series
+    query = filter_series_query_to_user(query, current_user)
 
     items = query.order_by(PullListItem.sort_order).all()
 
@@ -163,11 +167,16 @@ def get_list_details(list_id: int, db: SessionDep, current_user: CurrentUser):
 
     # 3. Aggregated Metadata (5 queries, acceptable for detail view)
     details = PullListMetadataDetails(
-        writers=get_aggregated_metadata(db, Person, PullListItem, PullListItem.pull_list_id, list_id, 'writer'),
-        pencillers=get_aggregated_metadata(db, Person, PullListItem, PullListItem.pull_list_id, list_id, 'penciller'),
-        characters=get_aggregated_metadata(db, Character, PullListItem, PullListItem.pull_list_id, list_id),
-        teams=get_aggregated_metadata(db, Team, PullListItem, PullListItem.pull_list_id, list_id),
-        locations=get_aggregated_metadata(db, Location, PullListItem, PullListItem.pull_list_id, list_id),
+        writers=get_aggregated_metadata(db, Person, PullListItem, PullListItem.pull_list_id, list_id,
+                                        'writer', user=current_user),
+        pencillers=get_aggregated_metadata(db, Person, PullListItem, PullListItem.pull_list_id, list_id,
+                                           'penciller', user=current_user),
+        characters=get_aggregated_metadata(db, Character, PullListItem, PullListItem.pull_list_id, list_id,
+                                           user=current_user),
+        teams=get_aggregated_metadata(db, Team, PullListItem, PullListItem.pull_list_id, list_id,
+                                      user=current_user),
+        locations=get_aggregated_metadata(db, Location, PullListItem, PullListItem.pull_list_id, list_id,
+                                          user=current_user),
     )
 
     return PullListDetailResponse(
@@ -222,6 +231,10 @@ def add_item_to_list(list_id: int, item_data: AddComicRequest, db: SessionDep, c
     comic = db.get(Comic, item_data.comic_id)
     if not comic: raise HTTPException(status_code=404, detail="Comic not found")
 
+    assert_user_can_view_comic(comic, current_user)
+    if not _get_visible_comic_ids(db, current_user, [comic.id]):
+        raise HTTPException(status_code=403, detail="Content restricted by age rating")
+
     existing = db.query(PullListItem).filter(PullListItem.pull_list_id == list_id,
                                              PullListItem.comic_id == item_data.comic_id).first()
     if existing: raise HTTPException(status_code=400, detail="Comic already in this list")
@@ -271,9 +284,7 @@ def reorder_list_items(list_id: int, order_data: ReorderRequest, db: SessionDep,
         .join(Series)
         .filter(PullListItem.pull_list_id == list_id)
     )
-    series_filter = get_series_age_restriction(current_user)
-    if series_filter is not None:
-        visible_items_query = visible_items_query.filter(series_filter)
+    visible_items_query = filter_series_query_to_user(visible_items_query, current_user)
 
     ordered_comic_ids = [
         row[0]
@@ -299,13 +310,18 @@ def batch_add_items_to_list(list_id: int, batch_data: BatchAddComicRequest, db: 
 
     if not batch_data.comic_ids: return {"message": "No comics selected"}
 
+    # Skip comics the user can't see, without saying whether they exist
+    visible_ids = _get_visible_comic_ids(db, current_user, batch_data.comic_ids)
+    comic_ids = [cid for cid in dict.fromkeys(batch_data.comic_ids) if cid in visible_ids]
+    if not comic_ids: return {"message": "None of the selected comics are available"}
+
     existing_ids = db.query(PullListItem.comic_id).filter(
         PullListItem.pull_list_id == list_id,
-        PullListItem.comic_id.in_(batch_data.comic_ids)
+        PullListItem.comic_id.in_(comic_ids)
     ).all()
     existing_set = {r[0] for r in existing_ids}
 
-    new_ids = [cid for cid in batch_data.comic_ids if cid not in existing_set]
+    new_ids = [cid for cid in comic_ids if cid not in existing_set]
     if not new_ids: return {"message": "All selected comics are already in this list"}
 
     max_order = db.query(func.max(PullListItem.sort_order)).filter(PullListItem.pull_list_id == list_id).scalar()

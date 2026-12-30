@@ -4,9 +4,25 @@ Comic.library_root_id/relative_path are NOT NULL, so every comic needs a real
 LibraryRoot to attach to -- these helpers exist so tests don't each have to
 repeat that plumbing.
 """
+from pathlib import Path
+
+from alembic.migration import MigrationContext
+from alembic.operations import Operations
+from alembic.script import ScriptDirectory
+
 from app.models.comic import Comic
 from app.models.library import Library
 from app.models.library_root import LibraryRoot
+
+ALEMBIC_DIR = Path(__file__).resolve().parents[1] / "alembic"
+SEARCH_INDEX_REVISION = "f2c7a9e4b1d6"
+
+
+def create_search_index(connection) -> None:
+    """Create the comics_fts full-text index and its triggers, which create_all() leaves out."""
+    migration = ScriptDirectory(str(ALEMBIC_DIR)).get_revision(SEARCH_INDEX_REVISION).module
+    with Operations.context(MigrationContext.configure(connection)):
+        migration.upgrade()
 
 
 def create_library_with_root(db, name: str, path: str, **library_kwargs) -> Library:

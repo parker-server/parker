@@ -44,6 +44,10 @@ class User(Base):
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
     last_login = Column(DateTime, nullable=True)
 
+    # Sign-in lockout: wrong passwords in a row, and when a lockout ends.
+    failed_login_count = Column(Integer, default=0, nullable=False, server_default="0")
+    locked_until = Column(DateTime, nullable=True)
+
     #======================
     # Relationships
     #======================

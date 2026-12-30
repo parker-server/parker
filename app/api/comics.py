@@ -733,9 +733,10 @@ def get_cover_manifest(
 
     elif context_type == "pull_list":
         # Explicit Join: Join PullListItem to Comic
-        # Also ensure we only show the current user's list (though RLS on library covers the content)
+        # Pull lists are private, so only the owner can browse one
         query = query.join(PullListItem, PullListItem.comic_id == Comic.id) \
-            .filter(PullListItem.pull_list_id == context_id) \
+            .join(PullList, PullList.id == PullListItem.pull_list_id) \
+            .filter(PullListItem.pull_list_id == context_id, PullList.user_id == current_user.id) \
             .order_by(PullListItem.sort_order)
 
     elif context_type == "collection":

@@ -10,6 +10,12 @@ from app.api.deps import SessionDep, CurrentUser
 from app.core.security import create_access_token, get_password_hash, verify_password, create_refresh_token
 from app.models.user import User
 from app.config import settings
+from app.services.login_lockout import (
+    is_locked,
+    login_failed_detail,
+    record_failed_login,
+    verify_password_for_unknown_user,
+)
 
 router = APIRouter()
 logger = logging.getLogger("app.auth")
@@ -51,34 +57,38 @@ async def login_for_access_token(
     """
     user = db.query(User).filter(User.username == form_data.username).first()
 
+    # Every failure gets the same message, so it never reveals whether the
+    # account exists, is locked, or is disabled.
+    reason = None
     if not user:
+        verify_password_for_unknown_user(form_data.password)
+        reason = "unknown_user"
+    elif not verify_password(form_data.password, user.hashed_password):
+        record_failed_login(db, user)
+        reason = "invalid_password"
+    elif is_locked(user):
+        reason = "locked"
+    elif not user.is_active:
+        reason = "inactive"
+
+    if reason:
         logger.warning(
-            "Authentication failed via password login: username=%r ip=%s path=%s reason=unknown_user",
+            "Authentication failed via password login: username=%r ip=%s path=%s reason=%s",
             form_data.username,
             request.client.host if request.client else "unknown",
             request.url.path,
+            reason,
         )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Incorrect username or password",
+            detail=login_failed_detail(db),
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    if not verify_password(form_data.password, user.hashed_password):
-        logger.warning(
-            "Authentication failed via password login: username=%r ip=%s path=%s reason=invalid_password",
-            form_data.username,
-            request.client.host if request.client else "unknown",
-            request.url.path,
-        )
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Incorrect username or password",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-    # Update Last Login
+    # Update Last Login, and forget earlier wrong passwords
     user.last_login = datetime.now(timezone.utc)
+    user.failed_login_count = 0
+    user.locked_until = None
     db.commit()
 
     # 1. Create Short-Lived Access Token (e.g. 30 mins)
@@ -118,6 +128,8 @@ async def refresh_access_token(req: RefreshRequest, db: SessionDep):
         user = db.query(User).filter(User.username == username).first()
         if not user:
             raise HTTPException(status_code=401, detail="User not found")
+        if not user.is_active:
+            raise HTTPException(status_code=401, detail="Account disabled")
 
         # Success! Issue NEW Access Token
         access_token_expires = timedelta(minutes=settings.access_token_expire_minutes)

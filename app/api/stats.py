@@ -23,7 +23,7 @@ router = APIRouter()
 
 
 @router.get("/startup", name="startup")
-async def get_startup_diagnostics(
+def get_startup_diagnostics(
         db: SessionDep,
         admin: AdminUser
 ):
@@ -38,7 +38,7 @@ async def get_startup_diagnostics(
 
 
 @router.get("/startup/support-snapshot", name="startup_support_snapshot")
-async def get_startup_support_snapshot(
+def get_startup_support_snapshot(
         db: SessionDep,
         admin: AdminUser
 ):
@@ -69,7 +69,7 @@ def get_version_check(db: SessionDep, admin: AdminUser):
 
 
 @router.get("/", name="system")
-async def get_system_stats(
+def get_system_stats(
         db: SessionDep,
         admin: AdminUser
 ):
@@ -109,7 +109,7 @@ async def get_system_stats(
     }
 
 @router.get("/genres", name="genre")
-async def get_genre_stats(db: SessionDep, user: AdminUser):
+def get_genre_stats(db: SessionDep, user: AdminUser):
     """
     Returns aggregated stats per genre:
     - Inventory (Total Comics)

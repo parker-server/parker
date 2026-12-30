@@ -1071,11 +1071,11 @@ def test_search_widget_people_results_use_person_detail_handoff(auth_client):
 
     assert response.status_code == 200
     body = response.text
-    assert 'personSearchHref(item)' in body
+    assert 'rowHref(row)' in body
     assert 'field=writer&value=${encodeURIComponent(item.name)}&operator=contains' not in body
 
     widget = Path("app/templates/partials/search_widget.html").read_text(encoding="utf-8")
-    assert "People" in widget
+    assert 'data-omnibox-icon="people"' in widget
     for icon_name in [
         "archive",
         "book-open",
@@ -1103,7 +1103,7 @@ def test_search_widget_people_results_use_person_detail_handoff(auth_client):
 def test_search_widget_people_results_target_person_pages():
     script = Path("static/js/app.js").read_text(encoding="utf-8")
 
-    assert "window.parker.route('pages.person_detail', { person_id: item.id })" in script
+    assert "case 'people': return route('pages.person_detail', { person_id: row.id });" in script
     assert "creatorRoleFields" not in script
 
 
@@ -1608,3 +1608,13 @@ def test_user_settings_shows_appearance_unless_user_themes_are_off(auth_client, 
     hidden = auth_client.get("/user/settings")
     assert hidden.status_code == 200
     assert 'id="appearance"' not in hidden.text
+
+
+def test_admin_page_routes_are_sync_so_they_run_in_the_threadpool():
+    # Every admin page checks the user in the database and renders a template. An
+    # async route would do that work on the event loop and stall the whole worker.
+    import inspect
+    from app.routers.admin import router
+
+    async_routes = [route.path for route in router.routes if inspect.iscoroutinefunction(route.endpoint)]
+    assert async_routes == []
